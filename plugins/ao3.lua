@@ -10,7 +10,7 @@
 plugin = {
   id = "ao3",
   name = "Archive of Our Own",
-  version = "1.0.0",
+  version = "1.0.1",
   author = "Flyleaf",
   description = "Fan fiction from AO3, downloaded as EPUB with title, author, fandoms and tags.",
   site = "https://archiveofourown.org",
@@ -142,7 +142,7 @@ function details(id)
   }
   local labels = { epub = "EPUB (recommended)", azw3 = "AZW3 (Kindle)", mobi = "MOBI (older Kindles)", pdf = "PDF" }
   local order = { epub = 1, azw3 = 2, mobi = 3, pdf = 4 }
-  for _, a in ipairs(html.select(body, "li.download ul a")) do
+  for _, a in ipairs(html.select(body, "ul.download a")) do
     local href = a.attrs.href or ""
     local ext = href:match("%.(%w+)%?") or href:match("%.(%w+)$")
     ext = ext and ext:lower()
