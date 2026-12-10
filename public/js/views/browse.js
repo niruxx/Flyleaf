@@ -22,6 +22,7 @@ const SORTS = [
   { value: 'read', get label() { return t('Recently read'); } },
   { value: 'year', get label() { return t('Release year'); } },
   { value: 'updated', get label() { return t('Recently updated'); } },
+  { value: 'pub_status', get label() { return t('Publication status'); } },
 ];
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 const READ_FILTERS = [

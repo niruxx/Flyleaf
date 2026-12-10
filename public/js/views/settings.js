@@ -246,7 +246,7 @@ function catalogSettings() {
   const option = (value, label) => ({ value, label });
   const startPage = field(t('Start page'), { value: saved.startPage, support: t('Used when you open Flyleaf without a direct link.'), options: [option('home', t('Home')), option('library', t('Library')), option('want', t('Want to read'))] });
   const cardSize = field(t('Catalog card size'), { value: saved.cardSize, options: [option('compact', t('Compact')), option('standard', t('Standard')), option('large', t('Large'))] });
-  const sort = field(t('Default library sort'), { value: saved.sort, options: [option('default', t('Use app default')), option('name', t('Title A–Z')), option('name_desc', t('Title Z–A')), option('author', t('Author')), option('added', t('Recently added')), option('read', t('Recently read')), option('updated', t('Recently updated'))] });
+  const sort = field(t('Default library sort'), { value: saved.sort, options: [option('default', t('Use app default')), option('name', t('Title A–Z')), option('name_desc', t('Title Z–A')), option('author', t('Author')), option('added', t('Recently added')), option('read', t('Recently read')), option('updated', t('Recently updated')), option('pub_status', t('Publication status'))] });
   const covers = h('input', { type: 'checkbox', checked: saved.showCovers });
   const status = h('p.body-small', { role: 'status' });
   const save = button(t('Save catalog preferences'), { type: 'submit' });

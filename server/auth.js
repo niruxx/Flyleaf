@@ -84,7 +84,7 @@ function catalogPrefs(value, previous = PREF_DEFAULTS.catalog) {
   const allowed = {
     startPage: ['home', 'library', 'want'],
     cardSize: ['compact', 'standard', 'large'],
-    sort: ['default', 'name', 'name_desc', 'author', 'added', 'read', 'updated'],
+    sort: ['default', 'name', 'name_desc', 'author', 'added', 'read', 'updated', 'pub_status'],
     showCovers: [true, false],
   };
   return Object.fromEntries(Object.entries(allowed).map(([key, values]) =>

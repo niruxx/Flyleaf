@@ -176,6 +176,12 @@ const SERIES_SORTS = {
   read: 'last_read IS NULL, last_read DESC',
   year: 's.year IS NULL, s.year DESC, s.name COLLATE NOCASE',
   updated: 's.updated_at DESC',
+  pub_status: `CASE s.status
+    WHEN 'ongoing' THEN 0
+    WHEN 'completed' THEN 1
+    WHEN 'cancelled' THEN 2
+    WHEN 'hiatus' THEN 3
+    ELSE 4 END, ${TITLE_KEY} COLLATE NOCASE`,
   want: 'us.want_added_at DESC',
 };
 
