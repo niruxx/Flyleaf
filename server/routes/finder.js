@@ -521,6 +521,7 @@ router.post('/:plugin/download', async (req, res) => {
       title: str(book?.title, 300) || 'Untitled', author: str(book?.author, 200), series: str(book?.series, 300),
       ageRating: [0, 1, 2, 3].includes(book?.ageRating) ? book.ageRating : null,
       layout: ['single', 'double', 'webtoon'].includes(book?.layout) ? book.layout : null,
+      publicationStatus: ['ongoing', 'completed', 'cancelled', 'hiatus', 'upcoming'].includes(book?.publicationStatus) ? book.publicationStatus : null,
       sourceId: str(book?.sourceId, 2000),
       cover: httpUrl(book?.cover),
     },
@@ -564,6 +565,7 @@ router.get('/downloads/list', (req, res) => {
       id: d.id, plugin: d.plugin_id, title: d.title, status: d.status, received: d.received, total: d.total,
       error: d.error, library: d.library_name, userId: d.user_id, username: d.username, userName: d.user_name, createdAt: d.created_at, finishedAt: d.finished_at,
       fileTitle: item.fileTitle || null, volume: item.volume ?? null, chapter: item.chapter ?? null,
+      publicationStatus: item.publicationStatus || null,
       bookTitle: downloadBookTitle(d, item), sourceId: item.sourceId || null, libraryId: d.library_id,
       cover: local?.cover ? `/api/books/${local.id}/cover?v=${encodeURIComponent(local.cover)}` : httpUrl(item.cover),
     };

@@ -530,7 +530,7 @@ export async function finderView(view, params, stale) {
       if (!lib.input.value) return snackbar(t('Choose a library first.'));
       go.disabled = true;
       try {
-        await api.finderDownload(src.id, { libraryId: Number(lib.input.value), book: { title: d.title, author: d.author, series: d.series, cover: d.cover, ageRating: d.ageRating, layout: d.layout, sourceId: d.id }, files: picked });
+        await api.finderDownload(src.id, { libraryId: Number(lib.input.value), book: { title: d.title, author: d.author, series: d.series, cover: d.cover, ageRating: d.ageRating, layout: d.layout, sourceId: d.id, publicationStatus: d.status }, files: picked });
         close();
         snackbar(t('Downloading {value}…', { value: picked.length === 1 ? t('“{title}”', { title: d.title }) : t('{length} files', { length: picked.length }) }), { action: t('View'), onAction: () => navigate('/finder/downloads') });
         import('../shell.js').then((m) => m.refreshDownloadsBadge());
@@ -666,10 +666,10 @@ export async function downloadsView(view, params, stale) {
   let sort = 'asc';
   const collapsedBooks = new Set();
   let downloadGroupId = 0;
-  const sorting = h('label.download-sort', t('Sort by title'), h('select', { 'aria-label': t('Sort by title'), onchange: (e) => {
+  const sorting = h('label.download-sort', t('Sort by'), h('select', { 'aria-label': t('Sort by'), onchange: (e) => {
     sort = e.target.value;
     refresh();
-  } }, h('option', { value: 'asc' }, t('Title A–Z')), h('option', { value: 'desc' }, t('Title Z–A'))));
+  } }, h('option', { value: 'asc' }, t('Title A–Z')), h('option', { value: 'desc' }, t('Title Z–A')), h('option', { value: 'publication_status' }, t('Publication status'))));
   view.append(h('div.page', h('div.page-head.downloads-head.enter', iconButton('arrow_back', t('Back'), () => navigate('/finder')), h('h1', t('Downloads')), sorting), tabs, statusTabs, body));
   let tab = isAdmin() ? params.query.get('user') || 'all' : 'all';
 
