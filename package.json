@@ -31,7 +31,7 @@
     "linkedom": "^0.18.15",
     "mammoth": "^1.13.0",
     "material-symbols": "^0.48.0",
-    "node-html-parser": "^9.0.4",
+    "node-html-parser": "^9.0.22",
     "node-unrar-js": "^2.0.2",
     "nodemailer": "^10.0.16",
     "openid-client": "^6.8.8",
