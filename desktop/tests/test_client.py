@@ -145,6 +145,7 @@ class NativeClientTests(unittest.TestCase):
 
         self.window.catalog_action.trigger()
         dialog = self.window.catalog_dialog
+        dialog.choices["sort"].setCurrentIndex(dialog.choices["sort"].findData("pub_status"))
         dialog.choices["cardSize"].setCurrentIndex(dialog.choices["cardSize"].findData("large"))
         dialog.choices["startPage"].setCurrentIndex(dialog.choices["startPage"].findData("want"))
         dialog.covers.setChecked(True)
@@ -153,7 +154,8 @@ class NativeClientTests(unittest.TestCase):
         self.assertEqual(library.grid.gridSize().width(), 208)
         self.assertEqual(library.sidebar.currentRow(), 1)
         wait_for(lambda: any(path.endswith("/cover") for _, path, _ in self.fixture.requests))
-        self.assertEqual(self.fixture.user["prefs"]["catalog"], {"startPage": "want", "cardSize": "large", "sort": "author", "showCovers": True})
+        self.assertEqual(self.fixture.user["prefs"]["catalog"], {"startPage": "want", "cardSize": "large", "sort": "pub_status", "showCovers": True})
+        self.assertEqual(library.sort.currentData(), "pub_status")
 
         self.window.sign_out()
         wait_for(lambda: self.window.user is None)

@@ -8,7 +8,8 @@ DEFAULTS = {"startPage": "home", "cardSize": "standard", "sort": "default", "sho
 PAGES = [("Home", "home"), ("Library", "library"), ("Want to read", "want")]
 SIZES = [("Compact", "compact"), ("Standard", "standard"), ("Large", "large")]
 SORTS = [("Title A–Z", "name"), ("Title Z–A", "name_desc"), ("Author", "author"),
-         ("Recently added", "added"), ("Recently read", "read"), ("Recently updated", "updated")]
+         ("Recently added", "added"), ("Recently read", "read"), ("Recently updated", "updated"),
+         ("Publication status", "pub_status")]
 
 
 def catalog_prefs(user):

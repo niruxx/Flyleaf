@@ -66,7 +66,7 @@ const R = [
   ['get', '/series', 'Browse', 'List and filter series', {
     query: {
       library: 'integer – library id', kind: 'books | manga | comics', q: 'string – ranked text search (best matches first unless sort is set)', text: 'string – words or quoted phrases in indexed book contents', letter: 'A–Z or # – first letter of the title', genre: 'string (repeatable)', tag: 'string', userTag: 'string – your own tag',
-      person: 'string – writer/artist name', status: 'string', want: '1 – only Want to read', read: 'unread | reading | finished', sort: 'name | name_desc | author | added | read | year | updated | want | relevance', limit: 'integer ≤ 2000', offset: 'integer',
+      person: 'string – writer/artist name', status: 'string', want: '1 – only Want to read', read: 'unread | reading | finished', sort: 'name | name_desc | author | added | read | year | updated | pub_status | want | relevance', limit: 'integer ≤ 2000', offset: 'integer',
     },
     returns: '{ items: Series[], hasMore }',
   }],
