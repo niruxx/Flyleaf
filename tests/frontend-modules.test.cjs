@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith('.js') ? [path.resolve(dir, e.name)] : []);
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(dir, e.name)) : /\.m?js$/.test(e.name) ? [path.resolve(dir, e.name)] : []);
 
 test('all frontend modules parse and their static imports resolve', async () => {
   assert.equal(typeof vm.SourceTextModule, 'function', 'Run with node --experimental-vm-modules tests/frontend-modules.test.cjs');

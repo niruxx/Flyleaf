@@ -1,3 +1,4 @@
+import { norm, tokens, scoreText } from '../search.mjs';
 import { t, plural } from '../i18n.js';
 // Content Finder: search plugin sources and download books, manga and comics
 // into your libraries.
@@ -315,6 +316,21 @@ export async function finderView(view, params, stale) {
   const sourceById = (id) => sources.find((s) => s.id === id);
   renderGenres();
 
+  // Insert late arrivals and subsequent pages without rebuilding existing tiles.
+  function addResult(grid, src, item, term) {
+    const el = tile(src, item);
+    if (!term) return grid.append(el);
+    const score = scoreText(item.title, norm(term), tokens(term));
+    el.dataset.score = score;
+    let lo = 0, hi = grid.children.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (Number(grid.children[mid].dataset.score) >= score) lo = mid + 1;
+      else hi = mid;
+    }
+    grid.insertBefore(el, grid.children[lo] || null);
+  }
+
   function tile(src, item) {
     const el = h('button.tile.finder-tile', { type: 'button', title: item.title, dataset: { source: src.id }, onclick: () => (item.folder ? openFolder(item, src) : openDetails(src, item)) },
       item.folder
@@ -403,7 +419,7 @@ export async function finderView(view, params, stale) {
                 : api.finderLatest(src.id, state.page + 1, { signal })), { signal, onItem: (item) => {
                   if (my !== token || stale() || !health.allows(src.id)) return;
                   const key = JSON.stringify([src.id, item.id]);
-                  if (!seen.has(key)) { seen.add(key); grid.append(tile(src, item)); }
+                  if (!seen.has(key)) { seen.add(key); addResult(grid, src, item, sourceQuery); }
                 } });
               if (my !== token || stale()) return;
               if (signal.aborted) continue;
@@ -415,7 +431,7 @@ export async function finderView(view, params, stale) {
                 const key = JSON.stringify([src.id, item.id]);
                 if (seen.has(key)) continue;
                 seen.add(key);
-                grid.append(tile(src, item));
+                addResult(grid, src, item, sourceQuery);
               }
             } catch (e) {
               if (my !== token || stale()) return;
@@ -466,7 +482,7 @@ export async function finderView(view, params, stale) {
         results.append(grid);
       }
       grid.querySelector('p')?.remove();
-      grid.append(...r.items.map((it) => tile(src, it)));
+      for (const item of r.items) addResult(grid, src, item, stack.length ? null : query);
       if (r.filterIncomplete) results.append(h('p.body-small.muted', t('Some book details were unavailable. Only verified matches are shown.')));
       if (!grid.children.length) grid.replaceChildren(h('p.body-medium.muted', t('No matches on this page. Load more to check the next page.')));
       // No more pages: leave it empty (replaceChildren would print a null as the text "null").

@@ -1,82 +1,54 @@
 'use strict';
 
-// Relevance search. A plain SQL LIKE '%term%' matches inside words ("it" → "Kitchen")
-// and can't rank, so results looked random. Here every word of the query has to
-// start a word in the title (or a book title / creator), and matches are scored:
-// exact title > title starts with the query > phrase at a word start > all words
-// present > the words appear in a book or creator name.
+// Match series and individual book titles on the same scale. Creator names
+// carry less weight so they cannot outrank close title matches.
 
 const { q } = require('./db');
 const { accessFilter, json } = require('./util');
 
-/** Lower-case, accent-free text for comparisons ("Pokémon" → "pokemon"). */
-function norm(s) {
-  return String(s || '')
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[’'`]/g, '')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
-}
+const { norm, tokens, scoreText } = require('../public/js/search.mjs');
 
-function tokens(query) {
-  return [...new Set(norm(query).split(' ').filter(Boolean))].slice(0, 8);
-}
-
-/** Does `word` start a word somewhere in normalised text `t`? */
-const startsWord = (t, word) => t.startsWith(word) || t.includes(` ${word}`);
-
-/** 0–100: how well `text` matches the query. 0 = not a match. */
-function scoreText(text, qn, toks) {
-  const t = norm(text);
-  if (!t || !qn) return 0;
-  if (t === qn) return 100;
-  if (t.startsWith(qn)) return 88 - Math.min(10, (t.length - qn.length) / 8);
-  if (t.includes(` ${qn}`)) return 72;
-  if (toks.every((w) => startsWord(t, w))) return 55;
-  return 0;
-}
-
-/** LIKE pattern for a token (escaped). */
-const likeTok = (w) => `%${w.replace(/[\\%_]/g, '\\$&')}%`;
-
-/**
- * Series ids for `query`, best first. Matches titles, alternative titles, book titles
- * and creators; respects the user's access (age rating and libraries).
- */
-function rankSeries(user, query, { limit = 500 } = {}) {
+function rankLibrary(user, query, { limit = 500, includeBooks = false } = {}) {
   const toks = tokens(query);
-  if (!toks.length) return [];
+  if (!toks.length) return { seriesIds: [], bookIds: [] };
   const qn = norm(query);
+  const score = (value) => scoreText(value, qn, toks);
   const age = accessFilter(user, 's');
-  // Cheap SQL pre-filter: every token appears somewhere (accent-insensitive matching happens in JS).
-  const conds = toks.map(() => `(s.name LIKE ? ESCAPE '\\' OR s.localized_name LIKE ? ESCAPE '\\' OR s.people LIKE ? ESCAPE '\\'
-    OR EXISTS (SELECT 1 FROM books b2 WHERE b2.series_id = s.id AND b2.missing = 0 AND (b2.title LIKE ? ESCAPE '\\' OR b2.author LIKE ? ESCAPE '\\')))`);
-  const args = toks.flatMap((w) => Array(5).fill(likeTok(w)));
-  let rows = q(`SELECT s.id, s.name, s.localized_name, s.sort_name, s.people,
-                  (SELECT group_concat(b.title, char(10)) FROM books b WHERE b.series_id = s.id AND b.missing = 0) AS titles
-                FROM series s WHERE ${age.sql} AND ${conds.join(' AND ')} LIMIT 3000`).all(...age.args, ...args);
-  if (!rows.length) {
-    // Accents in the stored text ("Pokémon" for "pokemon"): fall back to checking everything visible.
-    rows = q(`SELECT s.id, s.name, s.localized_name, s.sort_name, s.people,
-                (SELECT group_concat(b.title, char(10)) FROM books b WHERE b.series_id = s.id AND b.missing = 0) AS titles
-              FROM series s WHERE ${age.sql} LIMIT 20000`).all(...age.args);
+  // Raw LIKE and row limits can discard normalized exact matches. Stream only
+  // searchable fields and hydrate the winning books after ranking.
+  const bookScores = new Map();
+  const books = [];
+  const rows = q(`SELECT b.id, b.series_id, b.title, b.author FROM books b
+    LEFT JOIN series s ON s.id = b.series_id WHERE b.missing = 0 AND ${age.sql}`);
+  for (const r of rows.iterate(...age.args)) {
+    const title = score(r.title);
+    if (title > (bookScores.get(r.series_id) || 0)) bookScores.set(r.series_id, title);
+    if (includeBooks) {
+      const best = Math.max(title, score(r.author) * 0.7);
+      if (best) books.push({ id: r.id, score: best });
+    }
   }
   const scored = [];
-  for (const r of rows) {
-    const people = json(r.people, []).map((p) => p.name);
-    const score = Math.max(
-      scoreText(r.name, qn, toks),
-      scoreText(r.localized_name, qn, toks) * 0.95,
-      scoreText(r.sort_name, qn, toks) * 0.95,
-      ...String(r.titles || '').split('\n').map((t) => scoreText(t, qn, toks) * 0.8),
-      ...people.map((p) => scoreText(p, qn, toks) * 0.7),
+  const series = q(`SELECT s.id, s.name, s.localized_name, s.sort_name, s.people
+    FROM series s WHERE ${age.sql}`);
+  for (const r of series.iterate(...age.args)) {
+    const best = Math.max(
+      score(r.name), score(r.localized_name), score(r.sort_name),
+      bookScores.get(r.id) || 0,
+      ...json(r.people, []).map((p) => score(p.name) * 0.7),
     );
-    if (score > 0) scored.push({ id: r.id, score, name: r.name });
+    if (best) scored.push({ id: r.id, score: best, name: r.name });
   }
+  books.sort((a, b) => b.score - a.score);
   scored.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
-  return scored.slice(0, limit).map((x) => x.id);
+  return {
+    seriesIds: scored.slice(0, limit).map((x) => x.id),
+    bookIds: books.slice(0, limit).map((x) => x.id),
+  };
+}
+
+function rankSeries(user, query, options) {
+  return rankLibrary(user, query, options).seriesIds;
 }
 
 /** Rank arbitrary strings (people, genres) against the query. */
@@ -91,4 +63,4 @@ function rankStrings(values, query, limit) {
     .map((x) => x.v);
 }
 
-module.exports = { norm, tokens, scoreText, rankSeries, rankStrings };
+module.exports = { norm, tokens, scoreText, rankLibrary, rankSeries, rankStrings };

@@ -12,28 +12,34 @@ test('ALL combines sources, preserves source identities, and paginates independe
   const grid = node(), notices = node(), more = node();
   let fail = true;
   const requests = [];
+  const addResult = vm.runInNewContext(text.slice(text.indexOf('  function addResult('), text.indexOf('  function tile(')) + '; addResult', {
+    ...require('../public/js/search.mjs'),
+    tile: (src, item) => ({ dataset: {}, key: `${src.id}:${item.id}` }),
+  });
+  grid.insertBefore = (el, ref) => grid.children.splice(ref ? grid.children.indexOf(ref) : grid.children.length, 0, el);
   const load = vm.runInNewContext(body + '; loadAllPages', {
     AbortSignal, searchController: new AbortController(),
     health: { allows: () => true, clear() {}, hideFailed: false }, refreshHealth() {}, renderChips() {}, markFailure() {},
-    grid, notices, more, states, seen: new Set(), my: 1, token: 1, stale: () => false,
+    addResult, grid, notices, more, states, seen: new Set(), my: 1, token: 1, stale: () => false,
     sourceQuery: 'Space', loading: () => 'loading', t: s => s,
     h: (...args) => args, button: (...args) => args, tile: (src, item) => `${src.id}:${item.id}`,
     filterPage: async (_, r) => r,
     api: { finderSearch: async (id, q, page) => {
       requests.push(`${id}:${q}:${page}`);
       if (id === 'b' && fail) throw new Error('Offline');
-      return { items: [{ id: 'same' }, { id: `page${page}` }], hasMore: page < 2 };
+      return { items: [{ id: 'same' }, { id: `page${page}`, title: id === 'b' ? 'Space' : 'Space Adventures' }], hasMore: page < 2 };
     } },
   });
   await load();
-  assert.deepEqual(grid.children, ['a:same', 'a:page1']);
+  assert.deepEqual(grid.children.map(el => el.key), ['a:page1', 'a:same']);
   assert.equal(notices.children.length, 1);
   assert.equal(states[0].page, 1);
   assert.equal(states[1].page, 0);
   fail = false;
   await load();
   assert.equal(grid.children.length, 5);
-  assert.ok(grid.children.includes('b:same'));
+  assert.ok(grid.children.some(el => el.key === 'b:same'));
+  assert.equal(grid.children[0].key, 'b:page1');
   assert.ok(requests.includes('a:Space:2'));
   assert.ok(requests.includes('b:Space:1'));
   await load();

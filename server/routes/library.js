@@ -329,19 +329,15 @@ router.get('/search', (req, res) => {
   const user = req.user;
   const limit = Math.min(Number(req.query.limit) || 8, 100);
   const toks = search.tokens(term);
-  const qn = search.norm(term);
+  const { seriesIds, bookIds } = search.rankLibrary(user, term, { limit, includeBooks: true });
   const like = likeArg(toks[0] || term);
   // Series, best match first.
-  const series = listSeries(user, { rankIds: search.rankSeries(user, term, { limit }), sort: 'relevance', limit }).items;
+  const series = listSeries(user, { rankIds: seriesIds, sort: 'relevance', limit }).items;
   // Individual books whose own title or author matches.
   const age = accessFilter(user, 's');
-  const books = q(`${BOOK_SELECT} WHERE b.missing = 0 AND ${age.sql} AND (b.title LIKE ? ESCAPE '\\' OR b.author LIKE ? ESCAPE '\\') LIMIT 400`)
-    .all(user.id, user.id, ...age.args, like, like)
-    .map((r) => ({ r, score: Math.max(search.scoreText(r.title, qn, toks), search.scoreText(r.author, qn, toks) * 0.7) }))
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((x) => toBook(x.r, false, user));
+  const books = q(`${BOOK_SELECT} JOIN json_each(?) ranked ON ranked.value = b.id ORDER BY ranked.key`)
+    .all(user.id, user.id, JSON.stringify(bookIds))
+    .map((r) => toBook(r, false, user));
   const people = search.rankStrings(q(`SELECT DISTINCT json_extract(j.value, '$.name') AS name FROM series s, json_each(s.people) j
                     WHERE ${age.sql} AND json_extract(j.value, '$.name') LIKE ? ESCAPE '\\' LIMIT 500`).all(...age.args, like).map((r) => r.name), term, limit);
   const genres = search.rankStrings(q(`SELECT DISTINCT j.value AS name FROM series s, json_each(s.genres) j
