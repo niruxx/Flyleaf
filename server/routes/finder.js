@@ -12,6 +12,7 @@ const { canWriteLibrary, accessFilter, json } = require('../util');
 const { normalizeKey } = require('../parser');
 const manager = require('../plugins/manager');
 const downloads = require('../plugins/downloads');
+const { publicationStatus } = require('../../public/js/publication-status.mjs');
 
 const router = express.Router();
 router.use(requirePermission('contentFinder', 'Content Finder isn’t enabled for your account. Ask the admin.'));
@@ -38,6 +39,7 @@ function cleanItem(i, img = (u) => u) {
     nsfw: typeof i.nsfw === 'boolean' ? i.nsfw : null,
     genres: cleanLabels(i.genres),
     tags: cleanLabels(i.tags),
+    publicationStatus: publicationStatus(i.publicationStatus) || publicationStatus(i.status),
     folder: Boolean(i.folder),
   };
 }
@@ -70,6 +72,7 @@ function cleanDetails(d, id, img = (u) => u) {
     tags: cleanLabels(d?.tags),
     nsfw: typeof d?.nsfw === 'boolean' ? d.nsfw : null,
     status: str(d?.status, 120),
+    publicationStatus: publicationStatus(d?.publicationStatus) || publicationStatus(d?.status),
     // 0 Everyone · 1 Teen (13+) · 2 Mature (17+) · 3 Adults (18+); applied to the series after download.
     ageRating: [0, 1, 2, 3].includes(d?.ageRating) ? d.ageRating : null,
     // How to read it ("webtoon" for vertical strips); becomes the downloader's reader setting for the series.
@@ -521,7 +524,7 @@ router.post('/:plugin/download', async (req, res) => {
       title: str(book?.title, 300) || 'Untitled', author: str(book?.author, 200), series: str(book?.series, 300),
       ageRating: [0, 1, 2, 3].includes(book?.ageRating) ? book.ageRating : null,
       layout: ['single', 'double', 'webtoon'].includes(book?.layout) ? book.layout : null,
-      publicationStatus: ['ongoing', 'completed', 'cancelled', 'hiatus', 'upcoming'].includes(book?.publicationStatus) ? book.publicationStatus : null,
+      publicationStatus: publicationStatus(book?.publicationStatus),
       sourceId: str(book?.sourceId, 2000),
       cover: httpUrl(book?.cover),
     },

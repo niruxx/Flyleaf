@@ -9,7 +9,7 @@
 plugin = {
   id = "internet-archive",
   name = "Internet Archive",
-  version = "1.1.0",
+  version = "1.1.1",
   author = "Flyleaf",
   description = "Public-domain books and texts digitised by libraries, from archive.org.",
   site = "https://archive.org",
@@ -75,8 +75,24 @@ local function search_docs(q, page, sort)
   return { items = items, hasMore = (r.start or 0) + #items < (r.numFound or 0) }
 end
 
+-- Every word must be in the title or author. A bare query also searches descriptions and
+-- other metadata, which buries the book you asked for. Punctuation is dropped because
+-- archive.org would read it as query syntax; lower case keeps "and"/"or"/"not" plain words.
+local function title_or_author(query)
+  local plain = query:gsub("\226\128[\152\153]", "'"):gsub("\226\128[\128-\191]", " ")
+    :gsub("[^%w'\128-\255]", " "):lower()
+  local parts = {}
+  for word in plain:gmatch("%S+") do
+    word = word:gsub("^'+", ""):gsub("'+$", "")
+    if word ~= "" then parts[#parts + 1] = '(title:("' .. word .. '") OR creator:("' .. word .. '"))' end
+  end
+  return #parts > 0 and "(" .. table.concat(parts, " AND ") .. ")" or nil
+end
+
 function search(q, page)
-  return search_docs("(" .. q .. ") AND " .. filters(), page, nil)
+  local match = title_or_author(q)
+  if not match then return { items = {}, hasMore = false } end
+  return search_docs(match .. " AND " .. filters(), page, nil)
 end
 
 -- Genres: archive.org subject searches.
@@ -112,7 +128,8 @@ function genre(id, page, query)
   for _, g in ipairs(GENRES) do
     if g.id == id then
       local q = g.q .. " AND " .. filters()
-      if query and query ~= "" then return search_docs("(" .. query .. ") AND " .. q, page, nil) end
+      local match = query and title_or_author(query)
+      if match then return search_docs(match .. " AND " .. q, page, nil) end
       return search_docs(q, page, "downloads desc")
     end
   end

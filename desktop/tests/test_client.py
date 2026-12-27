@@ -134,6 +134,25 @@ class NativeClientTests(unittest.TestCase):
         self.assertIsNone(self.window.user)
         self.assertTrue(self.window.login.login_button.isEnabled())
 
+    def test_search_uses_best_match_and_restores_the_browsing_sort(self):
+        self.fixture.user["prefs"] = {"catalog": {"startPage": "library", "sort": "author"}}
+        self.sign_in()
+        library = self.window.library
+
+        def search(value):
+            library.search.setText(value)
+            library.search_now()
+
+        search("Night Garden")
+        self.assertEqual(library.sort.currentData(), "relevance")
+        wait_for(lambda: any(path.startswith("/api/series?") and "Night" in path and "sort=relevance" in path for _, path, _ in self.fixture.requests))
+        library.sort.setCurrentIndex(library.sort.findData("pub_status"))
+        search("Night")
+        self.assertEqual(library.sort.currentData(), "pub_status", "an explicit choice lasts for the search")
+        search("")
+        self.assertEqual(library.sort.findData("relevance"), -1)
+        self.assertEqual(library.sort.currentData(), "author")
+
     def test_catalog_preferences_apply_and_follow_the_account_after_sign_in(self):
         self.fixture.user["prefs"] = {"catalog": {"startPage": "library", "cardSize": "compact", "sort": "author", "showCovers": False}}
         self.sign_in()

@@ -11,7 +11,7 @@
 plugin = {
   id = "webtoons",
   name = "WEBTOON",
-  version = "1.0.0",
+  version = "1.0.1",
   author = "Flyleaf",
   description = "Webtoons from webtoons.com (Originals and Canvas), one CBZ per episode.",
   site = "https://www.webtoons.com",
@@ -165,6 +165,8 @@ function details(id)
     summary = summary and clean(summary.text) or nil,
     genres = genres,
     status = status,
+    -- "EVERY MONDAY" and the like: still running.
+    publicationStatus = status == "completed" and "completed" or "ongoing",
     ageRating = flag == "m" and 2 or nil,
     layout = "webtoon",
     url = BASE .. path,

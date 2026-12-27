@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-function setup(tags, rating, details, language = '', signals = AbortSignal) {
+function setup(tags, rating, details, language = '', signals = AbortSignal, status = '', statusSort = false) {
   const source = fs.readFileSync('public/js/views/finder.js', 'utf8');
   const body = source.slice(source.indexOf('  async function filterPage('), source.indexOf("  const crumbs ="));
   const badges = fs.readFileSync('public/js/components/content-rating-badge.js', 'utf8');
@@ -11,7 +11,7 @@ function setup(tags, rating, details, language = '', signals = AbortSignal) {
   let calls = 0;
   const filter = vm.runInNewContext(body + '; filterPage', {
     AbortSignal: signals,
-    tagFilter: tags, ratingFilter: rating, languageFilter: language,
+    tagFilter: tags, ratingFilter: rating, languageFilter: language, statusFilter: status, statusSort,
     languageCodes: (value) => String(value || '').toLowerCase().replaceAll('_', '-').split(/[,;]+/).map(v => v.trim()).filter(Boolean), detailCache: new Map(), contentRating,
     api: { finderDetails: async (_, id, options) => { calls++; if (typeof details[id] === 'function') return details[id](options); if (details[id] instanceof Error) throw details[id]; return details[id]; } },
   });
@@ -98,4 +98,38 @@ test('cancelled filtering stops starting metadata requests', async () => {
   const r = await filter({}, { items: [{ id: 'a' }], hasMore: false }, { signal: controller.signal });
   assert.equal(calls(), 0);
   assert.equal(r.items.length, 0);
+});
+
+test('publication status filters and sorts using details only when the source list lacks it', async () => {
+  const items = [{ id: 'a', publicationStatus: 'ongoing' }, { id: 'b' }, { id: 'c' }, { id: 'broken' }];
+  const details = { b: { publicationStatus: 'hiatus' }, c: {}, broken: new Error('Unavailable') };
+  const run = async (status, sort) => {
+    const { filter, calls } = setup('', '', details, '', AbortSignal, status, sort);
+    const r = await filter({}, { items, hasMore: false });
+    return { ids: r.items.map(i => i.id).join(), calls: calls(), incomplete: r.filterIncomplete, items: r.items };
+  };
+  assert.equal((await run('hiatus')).ids, 'b');
+  assert.equal((await run('ongoing')).ids, 'a');
+  assert.equal((await run('unknown')).ids, 'c,broken');
+  const sorted = await run('', true);
+  assert.equal(sorted.ids, 'a,b,c,broken', 'sorting never hides a book');
+  assert.equal(sorted.calls, 3);
+  assert.equal(sorted.incomplete, false);
+  assert.equal(sorted.items[1].publicationStatus, 'hiatus');
+});
+
+test('source wording maps to publication statuses and results sort in the library order', () => {
+  const pub = require('../public/js/publication-status.mjs');
+  const words = { Ongoing: 'ongoing', Finished: 'completed', Canceled: 'cancelled', ON_HIATUS: 'hiatus', Licensed: null, 'Published 1895': null };
+  for (const [text, code] of Object.entries(words)) assert.equal(pub.publicationStatus(text), code, text);
+
+  const text = fs.readFileSync('public/js/views/finder.js', 'utf8');
+  const grid = { children: [], before() {}, insertBefore(el, ref) { this.children.splice(ref ? this.children.indexOf(ref) : this.children.length, 0, el); } };
+  const addResult = vm.runInNewContext(text.slice(text.indexOf('  function addResult('), text.indexOf('  function tile(')) + '; addResult', {
+    ...pub, ...require('../public/js/search.mjs'), statusSort: true,
+    tile: (src, item) => ({ dataset: {}, title: item.title }), h: () => ({ replaceChildren() {} }), button() {}, t: s => s,
+  });
+  for (const [title, publicationStatus] of [['Unrelated', 'ongoing'], ['Cat unknown', null], ['Cat hiatus', 'hiatus'], ['Cat cancelled', 'cancelled'],
+    ['Cat', 'completed'], ['Black cat', 'ongoing'], ['Cat', 'ongoing']]) addResult(grid, {}, { title, publicationStatus }, 'cat');
+  assert.deepEqual(grid.children.map(el => el.title), ['Cat', 'Black cat', 'Cat', 'Cat cancelled', 'Cat hiatus', 'Cat unknown', 'Unrelated']);
 });

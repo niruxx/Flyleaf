@@ -71,7 +71,7 @@ async function check(follow) {
       userId: follow.user_id,
       pluginId: follow.plugin_id,
       libraryId: follow.library_id,
-      book: { ...json(follow.book, {}), sourceId: follow.source_id },
+      book: { ...json(follow.book, {}), sourceId: follow.source_id, publicationStatus: details?.publicationStatus || details?.status },
       files: fresh,
     });
   }
