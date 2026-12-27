@@ -7,20 +7,12 @@ const sharp = require('sharp');
 const out = path.join(__dirname, '..', 'public', 'icons');
 
 function svg({ rounded = true, scale = 1 } = {}) {
-  const t = (512 - 512 * scale) / 2;
+  // The Paper & Ink leaf, drawn on a 24-unit grid and centred on the tile.
+  const size = 15 * scale;
+  const at = (512 - 24 * size) / 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#6a5ae0"/>
-      <stop offset="1" stop-color="#3b2f99"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="${rounded ? 116 : 0}" fill="url(#bg)"/>
-  <g transform="translate(${t} ${t}) scale(${scale})">
-    <path d="M92 170c62-30 122-28 156 6v214c-36-30-96-32-156-6z" fill="#ffffff"/>
-    <path d="M420 170c-62-30-122-28-156 6v214c36-30 96-32 156-6z" fill="#e4dfff"/>
-    <path d="M330 150h44v132l-22-18-22 18z" fill="#ff8a7a"/>
-  </g>
+  <rect width="512" height="512" rx="${rounded ? 116 : 0}" fill="#1e2024"/>
+  <path transform="translate(${at} ${at}) scale(${size})" fill="#e7aa9b" fill-rule="evenodd" d="M22 2.6C13.2 2.7 6.3 5.2 4 10.9c-1.1 2.7-.7 5.1.7 6.8L1.8 21.5l1.4 1.1 3-3.9c3.9 1.5 8.7.4 11.4-3.5C20.3 11.3 21 6.9 22 2.6zM6.1 16.3C8.8 12.3 12.6 9.2 17.3 7 13.1 10 9.9 13.2 7.5 17z"/>
 </svg>`;
 }
 

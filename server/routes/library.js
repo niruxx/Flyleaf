@@ -78,6 +78,12 @@ router.get('/home', (req, res) => {
     recentlyAdded: listSeries(user, { sort: 'added', limit: 24 }).items,
     recentlyUpdated: listSeries(user, { where: ['s.metadata_at IS NOT NULL', "s.metadata_source != 'none'"], sort: 'updated', limit: 12 }).items,
     libraries: visibleLibraries(user),
+    counts: {
+      wantToRead: q(`SELECT COUNT(*) AS n FROM user_series us JOIN series s ON s.id = us.series_id
+                     WHERE us.user_id = ? AND us.want_to_read = 1 AND ${age.sql}`).get(user.id, ...age.args).n,
+      collections: q('SELECT COUNT(*) AS n FROM collections WHERE user_id = ? OR promoted = 1').get(user.id).n,
+      readingLists: q('SELECT COUNT(*) AS n FROM reading_lists WHERE user_id = ? OR promoted = 1').get(user.id).n,
+    },
   });
 });
 

@@ -2,7 +2,7 @@
 
 import { api, can } from '../api.js';
 import { isAdmin, session, navigate } from '../router.js';
-import { prefs, setPref, setTheme } from '../prefs.js';
+import { prefs, setPref, setTheme, interfaceScale } from '../prefs.js';
 import { THEMES, themeState } from '../theme.js';
 import { BG_DEFAULTS } from '../background.js';
 import { ACTIONS, DEFAULT_KEYBINDS, keyString, resolveKeybinds } from '../keybinds.js';
@@ -13,68 +13,73 @@ import {
 import { trackingSettings } from '../components/tracking-settings.js';
 import { shareAddressField } from '../components/book-sharing.js';
 import { readerSettingsForm } from '../components/reader-settings.js';
-import { signOut, refreshAvatarInShell, initShell } from '../shell.js';
+import { signOut, refreshAvatarInShell, initShell, sidebarRail, setSidebarRail, SIDEBAR_GROUPS, hiddenSidebarGroups, hideSidebarGroup } from '../shell.js';
 import { t, plural, N_, languages, currentLanguage, setLanguage } from '../i18n.js';
 import { CATALOG_DEFAULTS, catalogPrefs, applyCatalogPrefs } from '../catalog-prefs.js';
 
+// `keywords` are the names of settings on the panel, so searching finds them too.
 const PANELS = [
-  { group: N_('You') },
-  { id: 'account', label: N_('Account'), icon: 'manage_accounts' },
-  { id: 'preferences', label: N_('Preferences'), icon: 'tune' },
-  { id: 'appearance', label: N_('Themes'), icon: 'palette' },
-  { id: 'mylibs', label: N_('My libraries'), icon: 'folder_special', home: true },
-  { id: 'notifications', label: N_('Notifications'), icon: 'notifications' },
+  { group: N_('General') },
+  { id: 'account', label: N_('Account'), sub: N_('Profile, password, security and tracking'), icon: 'account_circle', keywords: [N_('Password'), N_('Display name'), N_('Email'), N_('Two-factor authentication'), N_('Profile picture'), N_('Sign out'), 'AniList', 'MyAnimeList', 'OpenID'] },
+  { id: 'preferences', label: N_('Preferences'), sub: N_('Language, start page and browsing'), icon: 'tune', keywords: [N_('Language'), N_('Start page'), N_('Default library sort'), N_('Recommendations'), N_('Blur adult artwork'), N_('Spoiler-safe series browsing')] },
+  { id: 'appearance', label: N_('Appearance'), sub: N_('Theme, accent, density and layout'), icon: 'palette', keywords: [N_('Themes'), N_('Dark'), N_('Light'), N_('Background'), N_('Sidebar'), N_('Catalog card size'), N_('Custom colour'), N_('Text size'), N_('Automatic accent'), N_('Artwork backdrops'), N_('Cover size'), N_('Density')] },
+  { id: 'notifications', label: N_('Notifications'), sub: N_('Alerts and updates'), icon: 'notifications' },
+  { id: 'accessibility', label: N_('Accessibility'), sub: N_('Text size, contrast and motion'), icon: 'accessibility_new', keywords: [N_('E-ink interface'), N_('Disable animations'), N_('Text size')] },
   { group: N_('Reading') },
-  { id: 'reading', label: N_('Reading profiles'), icon: 'chrome_reader_mode' },
-  { id: 'keybinds', label: N_('Key binds'), icon: 'keyboard' },
-  { id: 'fonts', label: N_('EPUB fonts'), icon: 'font_download' },
+  { id: 'reading', label: N_('Reading profiles'), sub: N_('Defaults for books, manga and comics'), icon: 'menu_book', keywords: [N_('Reading direction'), N_('Font'), N_('Line spacing')] },
+  { id: 'keybinds', label: N_('Key binds'), sub: N_('Keyboard shortcuts in the reader'), icon: 'keyboard' },
+  { id: 'fonts', label: N_('EPUB fonts'), sub: N_('Fonts for reading, including your own'), icon: 'font_download' },
+  { group: N_('Libraries') },
+  { id: 'mylibs', label: N_('My libraries'), sub: N_('Libraries in your personal folder'), icon: 'folder_special', home: true },
+  { id: 'libraries', label: N_('Libraries'), sub: N_('Folders, scanning and duplicates'), icon: 'folder_managed', admin: true, keywords: ['BookDrop', N_('Duplicates'), N_('Full-text search')] },
+  { id: 'metadata', label: N_('Metadata sources'), sub: N_('Where covers and details come from'), icon: 'travel_explore', admin: true },
+  { id: 'import', label: N_('Import (MAL)'), sub: N_('Bring in lists from MyAnimeList'), icon: 'upload_file' },
+  { group: N_('Content') },
+  { id: 'plugins', label: N_('Content sources'), sub: N_('Content Finder plugins and extensions'), icon: 'extension', admin: true, keywords: [N_('Content Finder plugins'), 'Mihon'] },
+  { id: 'downloads', label: N_('Downloads'), sub: N_('Queue, prompts and watched series'), icon: 'download', keywords: [N_('Prompt on download'), N_('Watch my downloads'), N_('Data saver mode')] },
   { group: N_('Connections') },
-  { id: 'opds', label: N_('OPDS & clients'), icon: 'rss_feed', perm: 'apiAccess' },
-  { id: 'api', label: N_('API & webhooks'), icon: 'api', perm: 'apiAccess', keywords: ['Kobo', 'KOReader'] },
-  { id: 'devices', label: N_('Send-to devices'), icon: 'send_to_mobile', perm: 'download' },
-  { id: 'import', label: N_('Import (MAL)'), icon: 'upload_file' },
-  { group: N_('Server'), admin: true },
-  { id: 'libraries', label: N_('Libraries'), icon: 'folder_managed', admin: true, keywords: ['BookDrop', N_('Duplicates'), N_('Full-text search')] },
-  { id: 'users', label: N_('Users'), icon: 'group', admin: true },
-  { id: 'activity', label: N_('Activity'), icon: 'history', admin: true },
-  { id: 'metadata', label: N_('Metadata sources'), icon: 'travel_explore', admin: true },
-  { id: 'plugins', label: N_('Content Finder plugins'), icon: 'extension', admin: true },
-  { id: 'server', label: N_('Server & email'), icon: 'dns', admin: true },
-  { id: 'backup', label: N_('Backup & restore'), icon: 'backup', admin: true },
+  { id: 'opds', label: N_('OPDS & clients'), sub: N_('Read in other apps'), icon: 'rss_feed', perm: 'apiAccess' },
+  { id: 'api', label: N_('API & webhooks'), sub: N_('Keys, Kobo and KOReader sync'), icon: 'api', perm: 'apiAccess', keywords: ['Kobo', 'KOReader'] },
+  { id: 'devices', label: N_('Send-to devices'), sub: N_('Email books to an e-reader'), icon: 'send_to_mobile', perm: 'download', keywords: ['Kindle'] },
+  { group: N_('Advanced'), admin: true },
+  { id: 'users', label: N_('Users'), sub: N_('Accounts, permissions and storage'), icon: 'group', admin: true },
+  { id: 'activity', label: N_('Activity'), sub: N_('What happened on this server'), icon: 'history', admin: true },
+  { id: 'server', label: N_('Server & email'), sub: N_('Address, email and limits'), icon: 'dns', admin: true },
+  { id: 'backup', label: N_('Backup & restore'), sub: N_('Save or restore everything'), icon: 'backup', admin: true },
 ];
 
 export async function settingsView(view, params, stale) {
   const panels = PANELS.filter((p) => (!p.admin || isAdmin()) && (!p.perm || can(session.user, p.perm)) && (!p.home || (session.user.homeDir && !isAdmin())));
   const current = params.tab && panels.some((p) => p.id === params.tab) ? params.tab : 'account';
+  // Without a tab, phones show the list of categories; wider screens open the first one beside it.
+  const index = !(params.tab && params.tab === current);
   const sections = [];
   for (const item of panels) {
     if (item.group) sections.push({ label: t(item.group), items: [] });
     else sections.at(-1).items.push(item);
   }
-  const search = field(t('Find a setting'), { type: 'search' });
+  const meta = panels.find((p) => p.id === current);
+  const search = h('label.settings-search', icon('search'), h('input', { type: 'search', placeholder: t('Search settings'), 'aria-label': t('Search settings'), autocomplete: 'off' }));
+  const searchInput = search.querySelector('input');
   const links = h('div.settings-links');
   const nav = h('nav.settings-nav', { 'aria-label': t('Settings section') }, search, links);
   function filterSettings() {
-    const term = search.input.value.trim().toLocaleLowerCase();
+    const term = searchInput.value.trim().toLocaleLowerCase();
     const groups = sections.map(({ label, items }) => {
-      const matches = items.filter((p) => [label, t(p.label), ...(p.keywords || []).map((word) => t(word))]
+      const matches = items.filter((p) => [label, t(p.label), p.sub && t(p.sub), ...(p.keywords || []).map((word) => t(word))].filter(Boolean)
         .some((value) => value.toLocaleLowerCase().includes(term)));
       return matches.length && h('div.settings-section', h('div.group', label), matches.map((p) =>
-        h('a.nav-item', { href: `#/settings/${p.id}`, 'aria-current': p.id === current ? 'page' : null }, icon(p.icon), h('span.label', t(p.label)))));
+        h('a.nav-item', { href: `#/settings/${p.id}`, 'aria-current': p.id === current ? 'page' : null }, icon(p.icon),
+          h('span.label', t(p.label), p.sub && h('span.sub', t(p.sub))), icon('chevron_right'))));
     }).filter(Boolean);
     links.replaceChildren(...(groups.length ? groups : [h('p.note', t('No matching settings'))]));
   }
-  search.input.addEventListener('input', filterSettings);
+  searchInput.addEventListener('input', filterSettings);
   filterSettings();
-  const select = h('select', { 'aria-label': t('Settings section'), onchange: (event) => navigate(`/settings/${event.target.value}`) });
-  let optionGroup = select;
-  for (const item of panels) {
-    if (item.group) { optionGroup = h('optgroup', { label: t(item.group) }); select.append(optionGroup); }
-    else optionGroup.append(h('option', { value: item.id, selected: item.id === current }, t(item.label)));
-  }
-  const mobileNav = h('label.settings-mobile-select', h('span', t('Settings section')), select);
   const panel = h('div.settings-panel.enter');
-  const page = h('div.page.settings-page', h('div.page-head', h('h1', t('Settings'))), mobileNav, h('div.settings-layout', nav, panel));
+  const page = h('div.page.settings-page', { class: index ? 'settings-index' : 'settings-open' },
+    h('header.settings-head', h('h1', t('Settings')), h('p', t('Manage your library and personalize your experience.'))),
+    h('div.settings-layout', nav, panel));
   view.append(page);
   const currentLink = nav.querySelector('[aria-current]');
   if (currentLink) links.scrollTop = Math.max(0, currentLink.offsetTop - links.clientHeight / 2);
@@ -83,6 +88,8 @@ export async function settingsView(view, params, stale) {
     account: accountPanel,
     preferences: preferencesPanel,
     appearance: appearancePanel,
+    accessibility: accessibilityPanel,
+    downloads: downloadsPanel,
     reading: readingPanel,
     keybinds: keybindsPanel,
     fonts: fontsPanel,
@@ -218,22 +225,17 @@ async function changePassword() {
 
 // ---------------------------------------------------------------------------
 
+const tog = (key, ic, title, sub) => row(ic, title, sub, toggleSwitch(Boolean(prefs()[key]), (v) => setPref(key, v), title));
+
 function preferencesPanel(panel) {
-  const p = prefs();
-  const tog = (key, ic, title, sub) => row(ic, title, sub, toggleSwitch(Boolean(p[key]), (v) => setPref(key, v), title));
   panel.append(
     h('h2', t('Preferences')),
     group(languageRow()),
     catalogSettings(),
     group(
       tog('spoilerSafe', 'visibility_off', t('Spoiler-safe series browsing'), t('Hide titles and covers beyond your current or next unread volume. Reveal individual items when you choose.')),
-      tog('einkMode', 'tablet', t('E-ink interface'), t('Use a high-contrast monochrome interface, quiet backgrounds, and instant page turns. Your saved reader profiles stay intact.')),
       tog('blurUnreadSummaries', 'blur_on', t('Blur unread summaries'), t('Hide series summaries behind a blur until you start reading – no spoilers.')),
-      tog('promptOnDownload', 'download', t('Prompt on download'), t('Ask before downloading a book or series to this device.')),
-      tog('disableAnimations', 'animation', t('Disable animations'), t('Turn off page transitions, ripples and other motion.')),
       tog('collapseRelationships', 'hub', t('Collapse series relationships'), t('Start the “Related series” section collapsed.')),
-      tog('colorScape', 'gradient', t('Use colorscape'), t('Tint each series page with colours taken from its artwork.')),
-      tog('dataSaver', 'data_saver_on', t('Data saver mode'), t('Load smaller, compressed page images when reading comics and manga.')),
       tog('blurMature', 'visibility_off', t('Blur adult artwork'), t('Automatically blur covers of series rated Adults only (18+).')),
     ),
   );
@@ -279,6 +281,45 @@ function catalogSettings() {
   });
   return form;
 }
+
+/** Interface text size, applied to pages, the sidebar and dialogs (books have their own size). */
+function textSizeRow() {
+  return row('format_size', t('Text size'), t('Makes the whole interface larger or smaller. Books keep their own size.'), segmented(
+    [['90', t('Small')], ['100', t('Default')], ['112', t('Large')], ['125', t('Larger')]].map(([value, label]) => ({ value, label })),
+    String(interfaceScale()), (v) => setPref('textScale', Number(v))), '.wrap');
+}
+
+function accessibilityPanel(panel) {
+  panel.append(
+    h('h2', t('Accessibility')),
+    group(
+      textSizeRow(),
+      tog('einkMode', 'tablet', t('E-ink interface'), t('Use a high-contrast monochrome interface, quiet backgrounds, and instant page turns. Your saved reader profiles stay intact.')),
+      tog('disableAnimations', 'animation', t('Disable animations'), t('Turn off page transitions, ripples and other motion.')),
+    ),
+    h('p.note', t('Flyleaf also follows your device’s settings for reduced motion, contrast and high-contrast colours.')),
+  );
+}
+
+function downloadsPanel(panel) {
+  const finder = can(session.user, 'contentFinder');
+  panel.append(
+    h('h2', t('Downloads')),
+    group(
+      tog('promptOnDownload', 'download', t('Prompt on download'), t('Ask before downloading a book or series to this device.')),
+      tog('dataSaver', 'data_saver_on', t('Data saver mode'), t('Load smaller, compressed page images when reading comics and manga.')),
+      finder && row('manage_search', t('Watch my downloads'), t('Match everything you’ve downloaded with Content Finder to its source, and tell me when newer chapters come out.'),
+        toggleSwitch(prefs().watchDownloads !== false, (v) => setPref('watchDownloads', v), t('Watch my downloads'))),
+    ),
+    group(
+      finder && linkRow('download', t('Download queue'), t('Running, waiting, failed and finished downloads'), '#/finder/downloads'),
+      finder && linkRow('group', t('Following'), t('Series checked for new chapters and volumes'), '#/finder/following'),
+      linkRow('offline_pin', t('Saved offline'), t('Books kept on this device'), '#/offline'),
+    ),
+  );
+}
+
+const linkRow = (ic, title, sub, href) => h('a.setting-row.state', { href }, icon(ic), h('div.text', h('div', title), h('div.s', sub)), icon('chevron_right'));
 
 /** Language of the app: “Automatic” follows the browser. Saved to your account, so it follows you. */
 function languageRow() {
@@ -371,15 +412,61 @@ function appearancePanel(panel) {
   hue.addEventListener('change', () => {
     for (const c of cards.children) c.setAttribute('aria-pressed', 'false');
   });
+  const saveCatalog = async (changes) => {
+    const user = session.user;
+    try {
+      const result = await api.savePrefs({ catalog: changes });
+      user.prefs = { ...user.prefs, catalog: result.catalog };
+      applyCatalogPrefs(user);
+    } catch (e) {
+      snackbar(e.message);
+    }
+  };
+  const cardSize = segmented([
+    { value: 'compact', label: t('Compact') }, { value: 'standard', label: t('Standard') }, { value: 'large', label: t('Large') },
+  ], catalogPrefs(session.user).cardSize, (v) => saveCatalog({ cardSize: v }));
+  const density = segmented([
+    { value: 'comfortable', label: t('Comfortable') }, { value: 'compact', label: t('Compact') },
+  ], prefs().density === 'compact' ? 'compact' : 'comfortable', (v) => setPref('density', v));
   panel.append(
-    h('h2', t('Themes')),
+    h('h2', t('Appearance')),
     group(row('contrast', t('Mode'), t('Follow your device, or always use light or dark.'), modeSeg, '.wrap')),
-    h('div.sub-head', t('Theme')),
-    group(cards, h('div.setting-row.stack', h('div.text', h('div', t('Custom colour')), h('div.s', t('Drag to generate a Material You palette from any hue.'))), hue)),
+    h('div.sub-head', t('Preview')),
+    interfacePreview(),
+    h('div.sub-head', t('Theme and accent')),
+    group(cards,
+      row('colorize', t('Automatic accent'), t('Use a colour from the artwork as the accent on each series page.'), toggleSwitch(Boolean(prefs().accentFromArt), (v) => setPref('accentFromArt', v), t('Automatic accent'))),
+      h('div.setting-row.stack', h('div.text', h('div', t('Custom colour')), h('div.s', t('Drag to pick any accent. Buttons, progress and highlights follow it.'))), hue)),
     h('p.note', t('Themes and mode are saved to your account, so they follow you to other devices.')),
+    h('div.sub-head', t('Library')),
+    group(
+      row('photo_size_select_large', t('Cover size'), t('How large covers are on Home, in libraries and in series.'), cardSize, '.wrap'),
+      row('density_medium', t('Density'), t('How much space there is between items.'), density, '.wrap'),
+      row('gradient', t('Artwork backdrops'), t('Show the cover, softly blurred, behind each series page.'), toggleSwitch(Boolean(prefs().colorScape), (v) => setPref('colorScape', v), t('Artwork backdrops'))),
+    ),
+    h('div.sub-head', t('Interface')),
+    group(textSizeRow()),
+    h('div.sub-head', t('Sidebar')),
+    group(
+      row('left_panel_close', t('Icon-only sidebar'), t('On this device, on wide screens.'), toggleSwitch(sidebarRail(), setSidebarRail, t('Icon-only sidebar'))),
+      h('div.setting-row.stack', h('div.text', h('div', t('Sections to show')), h('div.s', t('Hidden sections are still reachable from Home and search.'))),
+        h('div.check-grid', SIDEBAR_GROUPS.map(([id, label]) => h('label.check',
+          h('input', { type: 'checkbox', checked: !hiddenSidebarGroups().includes(id), onchange: (e) => hideSidebarGroup(id, !e.target.checked) }), label())))),
+    ),
     h('div.sub-head', t('Background')),
     backgroundSection(),
   );
+}
+
+/** A small sample of the interface. It uses the live theme, so every change shows at once. */
+function interfacePreview() {
+  const cover = (n) => h('span.pv-cover', { dataset: { n } });
+  return h('div.interface-preview', { 'aria-hidden': 'true' },
+    h('div.pv-side', h('span.pv-word', 'Flyleaf'), h('span.pv-item.on', icon('home'), t('Home')), h('span.pv-item', icon('local_library'), t('Library')), h('span.pv-item', icon('bookmark'), t('Want to read'))),
+    h('div.pv-main', h('span.pv-title', t('Continue reading')),
+      h('div.pv-row', cover(1), cover(2), cover(3)),
+      h('div.progress', h('span', { style: { width: '46%' } })),
+      h('div.pv-actions', h('span.btn.filled', t('Continue reading')), h('span.btn.outlined', t('Details')))));
 }
 
 /** Personal background: an uploaded picture or GIF, or a link to one. */

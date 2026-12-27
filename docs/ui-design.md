@@ -1,29 +1,68 @@
-﻿# Reading room UI
+# Paper & Ink: Flyleaf's design system
 
-Flyleaf's Material 3 Expressive presentation lives in `public/css/expressive.css`, loaded after
-its existing component styles. It reuses the dynamic Material color roles, user themes, fonts
-and reduced-motion preferences. Reader page transforms and gesture handling stay in `reader.css`.
+Quiet graphite (or warm paper) surfaces, one muted accent, serif headings and covers as the main
+colour on the page. The app has one codebase for phones, tablets and desktops; there is no build step.
 
-The shell prioritizes Home, Library, Want to read and Reading lists. Notes, statistics and offline
-books remain one click away. Library shortcuts, collections, genres, saved shelves and discovery
-use native disclosure groups; the group containing the active destination opens automatically.
-The desktop sidebar is persistent. On smaller screens it becomes a keyboard-accessible drawer,
-while phones retain bottom navigation. Closed mobile navigation is inert, Escape closes it,
-and focus returns to the menu button.
+## Where things are
 
-Home leads with the current book and a direct Continue reading action, then reading shortcuts,
-other books in progress, reading activity and existing recommendation/library shelves. Its data
-continues to come from the existing APIs. A book-free state offers Browse library instead.
+| File | What it holds |
+| --- | --- |
+| `public/css/paper-ink.css` | Tokens, the app shell (sidebar, header, phone navigation) and shared controls |
+| `public/css/paper-ink-pages.css` | Page layouts: Home, Library, Content Finder, series, settings and the rest |
+| `public/css/paper-ink-reader.css` | Reader bars, the docked settings panel, tiles, page previews |
+| `m3.css`, `app.css`, `ambience.css`, `motion.css`, `reader.css`, `expressive.css` | Older base styles the three files build on |
+| `reading-room.css` | Reading room pages and the e-ink overrides, which win over everything else |
 
-Library reading-state tabs and sorting remain visible. Additional publication, personal-status
-and genre filters sit in a disclosure, whose label reports the number of active filters. Settings
-keep their grouped desktop navigation and use a native grouped section picker on smaller screens.
+Styles load in that order: base, then `reading-room.css`, then the three `paper-ink` files.
+When you add or rename a file, update `SHELL` in `public/sw.js` and raise its `VERSION`.
 
-Shared typography, tonal groups, rounded controls and cover presentation carry through the other
-pages. The new stylesheet is included in the offline shell cache; changing that asset also
-requires updating the service-worker version.
+## Tokens
 
-Browser validation used demo data with the real frontend in Edge: light/dark Home, library,
-series and settings layouts; 320, 390, 768, 1024 and 1440-pixel viewports; filter requests;
-mobile settings navigation; drawer focus and Escape; and the skip-to-content link. No live library
-or account data was changed during preview.
+- **Colour** – use the roles (`--md-surface`, `--md-on-surface`, `--md-primary`, `--line`, `--active`,
+  `--sidebar`), never a fixed colour. Every palette shares the same neutral surfaces and brings its own accent;
+  the default accent is `#e7aa9b` on `#17181b`. Text and accent pairs are at least 4.5:1 in every built-in theme.
+- **Type** – Inter for the interface (`--font`), Lora for headings and titles (`--heading-font`). Ebook fonts
+  are the reader's choice.
+- **Shape** – `--shape-md` (8px) for controls, `--shape-xl` (12px) for cards and panels. Hairline borders, not shadows.
+- **Space** – `--gutter` is the page's side padding; shelves bleed out by the same amount.
+- **Motion** – `--dur-ui` (180ms). Reduced motion and *Disable animations* turn it off.
+
+## Layout
+
+- **1024px and up** – persistent sidebar, which collapses to icons (*Collapse sidebar*, or Settings → Appearance).
+- **Below 1024px** – the sidebar becomes a drawer. Phones have a bottom bar: Home, Library, Discover, Downloads, More.
+  Accounts without Content Finder get Want to read and Bookmarks instead.
+- **Readers** – at 1000px and wider (and 480px tall), settings dock beside the page and the page is laid out in the
+  space left. On smaller screens they are a bottom sheet. Pages size themselves to `.stage` with `cqw`/`cqh`,
+  so nothing in the readers should use `vw`, `vh` or `innerWidth` for page size.
+- Touch targets are at least 44px, 48px in the phone readers.
+
+## Preferences
+
+`textScale`, `density`, `sidebarHidden` and `accentFromArt` are saved with the account (`PREF_DEFAULTS` in
+`server/auth.js`). The collapsed sidebar is remembered per device.
+
+## Feature checklist
+
+What the redesign had to keep, and where it lives now. Check these after changing the shell or a reader.
+
+| Area | Kept |
+| --- | --- |
+| Navigation | Every route in `public/js/main.js`; libraries, collections, shelves, genres; admin and permission-only items; skip link |
+| Header | Library search with suggestions and `/`, notifications, light/dark, account menu, What's new |
+| Home | Continue reading, save, stats, new chapters, recommendations, recently added, saved shelves; Customize (order, hide, sort, compact) |
+| Library | Read-state tabs, sort, status/genre/text filters, A–Z, save as shelf, multi-select, endless loading |
+| Content Finder | Sources, find a source, source health, genres, filters, sort, recommendations, details, download, follow, plugins |
+| Series | Status, want to read, edit menu, chapter order, grid/list, language filter, spoiler protection, details, related, tracking, downloads |
+| Ebooks | Search, read aloud, bookmarks, highlights and notes, look-up, contents, parallel reading, themes, fonts, size, spacing, margins, pages/scroll, 1–2 columns, justify, hyphenation |
+| Comics, manga, PDF | Direction, single/double/vertical, four fits, splitting, smart spreads, auto-crop, whitening, filters, background, page gap, auto-scroll, zoom, area highlights |
+| All readers | Key binds, tap and swipe, auto-hide, immersive, full screen, next/previous book, end screen, share, download, reading profiles |
+| Settings | Every setting. E-ink and Disable animations moved to *Accessibility*; Prompt on download and Data saver to *Downloads* |
+| Reading room | Fits tonight, journal, stats and goals, year in review, bookmarks and notes, saved offline |
+| Admin | Users, libraries, plugins, metadata, server, backup, duplicates, BookDrop, activity center |
+
+## Checks
+
+- `node --experimental-vm-modules --test tests/*.test.cjs`
+- `node tests/mobile-layout-check.cjs` (needs Playwright) and `node tests/mobile-header-check.cjs` (needs a browser with remote debugging)
+- After changing UI text: `npm run i18n`

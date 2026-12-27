@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import { session, isAdmin, navigate } from '../router.js';
 import { prefs, setPref, setTheme } from '../prefs.js';
 import { THEMES, themeState } from '../theme.js';
-import { h, icon, button, field, formError, segmented, toggleSwitch, snackbar, loading, setButtonLabel } from '../ui.js';
+import { leafLogo, h, icon, button, field, formError, segmented, toggleSwitch, snackbar, loading, setButtonLabel } from '../ui.js';
 import { TEXT_THEMES } from '../components/reader-settings.js';
 import { startPage } from '../catalog-prefs.js';
 
@@ -36,14 +36,14 @@ export function onboardFrame(steps, index, { title, subtitle, content, actions, 
   const pct = Math.round((index / (steps.length - 1)) * 100);
   return h('div.onboard',
     h('aside.ob-rail',
-      h('div.ob-brand', h('span.ob-logo', icon('auto_stories', 'filled')), h('span', 'Flyleaf')),
+      h('div.ob-brand', h('span.ob-logo', leafLogo()), h('span', 'Flyleaf')),
       h('p.ob-rail-title', t('Let’s set up your library')),
       rail,
       h('p.ob-rail-note', icon('info'), t('Everything here can be changed later in Settings.')),
     ),
     h('main.ob-main',
       h('div.ob-top',
-        h('div.ob-brand', h('span.ob-logo', icon('auto_stories', 'filled')), h('span', 'Flyleaf')),
+        h('div.ob-brand', h('span.ob-logo', leafLogo()), h('span', 'Flyleaf')),
         h('span.label-medium.muted', t('Step {value} of {length}', { value: index + 1, length: steps.length })),
         h('div.ob-bar', h('span', { style: { width: `${Math.max(pct, 4)}%` } })),
       ),
@@ -153,9 +153,10 @@ const STEP_RENDER = {
 function lookStep() {
   const s = themeState();
   const cards = h('div.ob-themes', THEMES.map((localT) => {
-    const prev = `oklch(0.55 ${0.15 * localT.chroma} ${localT.hue})`;
-    const cont = `oklch(0.88 ${0.07 * localT.chroma} ${localT.hue})`;
-    const tert = `oklch(0.65 ${0.11 * localT.chroma} ${localT.hue + 60})`;
+    const [surface, accent, , ink] = localT.preview || [];
+    const prev = accent || `oklch(0.55 ${0.15 * localT.chroma} ${localT.hue})`;
+    const cont = surface || `oklch(0.88 ${0.07 * localT.chroma} ${localT.hue})`;
+    const tert = ink || `oklch(0.65 ${0.11 * localT.chroma} ${localT.hue + 60})`;
     return h('button.ob-theme', {
       type: 'button',
       'aria-pressed': String(s.theme === localT.id),

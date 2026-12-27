@@ -1,9 +1,9 @@
 // App chrome: top app bar with centred search, navigation drawer, bottom navigation.
 
 import { api, can } from './api.js';
-import { session, navigate, onRoute, isAdmin } from './router.js';
-import { h, icon, iconButton, menu, cover, fillAvatar, timeAgo } from './ui.js';
-import { setTheme } from './prefs.js';
+import { session, navigate, onRoute, isAdmin, previousPath } from './router.js';
+import { h, icon, iconButton, menu, cover, fillAvatar, timeAgo, store } from './ui.js';
+import { prefs, setPref, setTheme } from './prefs.js';
 import { isDark, themeState } from './theme.js';
 import { themeReveal } from './motion.js';
 import { offlineSupported } from './offline.js';
@@ -50,6 +50,7 @@ export function initShell({ again = false } = {}) {
     const link = event.target.closest('a[data-to]');
     if (drawerTrigger && link?.hash === (location.hash || '#/')) setDrawer(false);
   });
+  document.querySelector('.nav-back')?.addEventListener('click', goBack);
   const drawerMedia = matchMedia('(max-width: 1023px)');
   drawerMedia.addEventListener('change', () => setDrawer(false));
   setDrawer(false);
@@ -92,15 +93,65 @@ export function initShell({ again = false } = {}) {
 function translateStatic() {
   const skip = document.querySelector('.skip-link');
   if (skip) skip.textContent = t('Skip to content');
-  const labels = { home: t('Home'), library: t('Library'), want: t('Want to read'), bookmarks: t('Bookmarks'), more: t('More') };
-  for (const a of document.querySelectorAll('.bottom-nav > *')) {
-    const text = [...a.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
-    if (text) text.textContent = labels[a.dataset.nav || 'more'];
-  }
+  buildBottomNav();
+  for (const attr of ['aria-label', 'title']) document.querySelector('.nav-back')?.setAttribute(attr, t('Back'));
   document.querySelector('.menu-toggle')?.setAttribute('aria-label', t('Open navigation'));
   document.querySelector('.menu-toggle')?.setAttribute('title', t('Menu'));
   document.querySelector('.drawer')?.setAttribute('aria-label', t('Library navigation'));
   document.querySelector('.brand')?.setAttribute('aria-label', t('Flyleaf home'));
+}
+
+/** The phone's bottom bar. Accounts without Content Finder get their own shelves in its place. */
+function buildBottomNav() {
+  const nav = document.querySelector('.bottom-nav');
+  if (!nav) return;
+  const finder = !session.user || can(session.user, 'contentFinder');
+  const items = [
+    ['home', '/', 'home', t('Home')],
+    ['library', '/library', 'local_library', t('Library')],
+    ...(finder
+      ? [['finder', '/finder', 'explore', t('Discover')], ['downloads', '/finder/downloads', 'download', t('Downloads')]]
+      : [['want', '/want-to-read', 'bookmark', t('Want to read')], ['bookmarks', '/bookmarks', 'bookmarks', t('Bookmarks')]]),
+  ];
+  const more = nav.querySelector('.mobile-menu-toggle');
+  for (const a of nav.querySelectorAll('a')) a.remove();
+  more.before(...items.map(([key, to, ic, label]) => h('a', { href: `#${to}`, dataset: { nav: key } }, h('span.pill.state', icon(ic)), h('span.nav-label', label))));
+  more.lastChild.replaceWith(h('span.nav-label', t('More')));
+}
+
+// Pages reached from a tab: phones show a back arrow for them instead of the logo.
+const TOP_LEVEL = ['/', '/library', '/finder', '/finder/downloads', '/want-to-read', '/bookmarks', '/settings', '/search'];
+function parentPath(path) {
+  const root = path.split('/')[1];
+  return { settings: '/settings', finder: '/finder', collection: '/collections', 'reading-list': '/reading-lists', stats: path === '/stats' ? '/' : '/stats', admin: '/settings', series: '/library', genre: '/library', person: '/library', tag: '/library', shelf: '/library', library: '/library' }[root] || '/';
+}
+function goBack() {
+  const here = (location.hash.replace(/^#/, '') || '/').split('?')[0];
+  const before = previousPath();
+  // Return to the page you came from, unless that was the reader or there is none.
+  if (before && !before.startsWith('/read/') && before !== here && history.length > 1) history.back();
+  else navigate(parentPath(here));
+}
+
+/** Icon-only sidebar on desktop. Remembered per device, like the window size it depends on. */
+export const sidebarRail = () => document.documentElement.dataset.sidebar === 'rail';
+export function setSidebarRail(on) {
+  if (on) document.documentElement.dataset.sidebar = 'rail';
+  else delete document.documentElement.dataset.sidebar;
+  store.set('sidebar', on ? 'rail' : null);
+  buildDrawer();
+}
+
+/** Optional sidebar groups, in order: Settings → Appearance can hide them. */
+export const SIDEBAR_GROUPS = [
+  ['libraries', () => t('Libraries')], ['collections', () => t('Collections')], ['shelves', () => t('Shelves')],
+  ['reading', () => t('Reading')], ['discover', () => t('Discover')], ['genres', () => t('Genres')],
+];
+export const hiddenSidebarGroups = () => (Array.isArray(prefs().sidebarHidden) ? prefs().sidebarHidden : []);
+export function hideSidebarGroup(id, hidden) {
+  const rest = hiddenSidebarGroups().filter((x) => x !== id);
+  setPref('sidebarHidden', hidden ? [...rest, id] : rest);
+  buildDrawer();
 }
 
 let lastDrawerCheck = 0;
@@ -126,6 +177,7 @@ export function refreshAvatarInShell() {
 /** Rebuild account-dependent chrome (after sign-in, or when libraries/collections change). */
 export async function refreshShell() {
   if (!session.user) return;
+  buildBottomNav();
   buildEnd(document.querySelector('.app-bar .end'));
   lastDrawerCheck = Date.now();
   try {
@@ -164,7 +216,14 @@ function buildEnd(end) {
       { label: t('Sign out'), icon: 'logout', onClick: signOut },
     ]);
   });
-  end.replaceChildren(bellButton(), toggle, avatar);
+  // Phones: the search field opens over the bar from this button.
+  const find = iconButton('search', t('Search'), () => {
+    const host = document.querySelector('.app-search');
+    host.classList.add('expanded');
+    host.querySelector('input').focus();
+  }, 'search-open');
+  toggle.classList.add('theme-toggle');
+  end.replaceChildren(find, bellButton(), toggle, avatar);
   refreshBell();
 }
 
@@ -296,6 +355,12 @@ function buildSearch(host) {
   clear.hidden = true;
   const kbd = h('kbd', '/');
   const bar = h('div.search-bar', icon('search'), input, kbd, clear);
+  const collapse = iconButton('arrow_back', t('Close'), () => {
+    close();
+    host.classList.remove('expanded');
+    document.querySelector('.search-open')?.focus();
+  }, 'search-collapse');
+  bar.prepend(collapse);
   host.replaceChildren(bar);
 
   let panel = null;
@@ -312,6 +377,7 @@ function buildSearch(host) {
   }
   function go(to) {
     close();
+    host.classList.remove('expanded');
     input.blur();
     navigate(to);
   }
@@ -377,11 +443,14 @@ function buildSearch(host) {
       else if (term) go(`/search?q=${encodeURIComponent(term)}`);
     } else if (e.key === 'Escape') {
       close();
+      host.classList.remove('expanded');
       input.blur();
     }
   });
   document.addEventListener('pointerdown', (e) => {
-    if (panel && !host.contains(e.target)) close();
+    if (host.contains(e.target)) return;
+    if (panel) close();
+    if (!input.value) host.classList.remove('expanded');
   });
   // "/" focuses search from anywhere.
   document.addEventListener('keydown', (e) => {
@@ -396,10 +465,12 @@ function buildSearch(host) {
 // Drawer
 
 const GENRE_LIMIT = 8;
+const COLLECTION_LIMIT = 5;
+let showAllCollections = false;
 const KIND_ICON = { books: 'menu_book', manga: 'auto_stories', comics: 'photo_library' };
 
 function navItem(to, ic, label, count, extra = {}) {
-  return h('a.nav-item', { href: `#${to}`, dataset: { to }, ...extra }, ic ? icon(ic) : h('span.dot'), h('span.label', label), count != null && h('span.count', String(count)));
+  return h('a.nav-item', { href: `#${to}`, dataset: { to }, title: sidebarRail() ? label : null, ...extra }, ic ? icon(ic) : h('span.dot'), h('span.label', label), count != null && h('span.count', String(count)));
 }
 
 const drawerGroups = new Map();
@@ -411,11 +482,15 @@ function buildDrawer() {
   const hue = (s) => [...String(s).toLowerCase()].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
   const mine = d.libraries.filter((l) => l.own);
   const shared = d.libraries.filter((l) => !l.personal);
-  const group = (id, label, children, open = false) => {
-    const detail = h('details.drawer-group', { open: drawerGroups.get(id) ?? open, dataset: { group: id } },
+  const rail = sidebarRail();
+  const hidden = hiddenSidebarGroups();
+  // The icon rail has no headings to open a group from, so everything in it is shown.
+  const group = (id, label, children, open = true) => {
+    if (hidden.includes(id)) return null;
+    const detail = h('details.drawer-group', { open: rail || (drawerGroups.get(id) ?? open), dataset: { group: id } },
       h('summary', h('span', label), icon('expand_more')),
       h('div.drawer-group-items', children.flat(Infinity).filter(Boolean)));
-    detail.addEventListener('toggle', () => drawerGroups.set(id, detail.open));
+    detail.addEventListener('toggle', () => sidebarRail() || drawerGroups.set(id, detail.open));
     return detail;
   };
   const newCollection = h('button.nav-item.state', { type: 'button', onclick: async () => {
@@ -424,8 +499,8 @@ function buildDrawer() {
     if (id) navigate(`/collection/${id}`);
   } }, icon('add'), h('span.label', t('New collection')));
   const discovery = [
-    can(session.user, 'contentFinder') && navItem('/finder', 'travel_explore', t('Content Finder')),
-    can(session.user, 'contentFinder') && navItem('/finder/following', 'notifications_active', t('Following')),
+    can(session.user, 'contentFinder') && navItem('/finder', 'explore', t('Content Finder')),
+    can(session.user, 'contentFinder') && navItem('/finder/following', 'group', t('Following')),
     can(session.user, 'contentFinder') && navItem('/finder/downloads', 'download', t('Downloads')),
     can(session.user, 'upload') && navItem('/upload', 'upload', t('Upload')),
     isAdmin() && navItem('/admin/book-drop', 'move_to_inbox', t('BookDrop')),
@@ -436,18 +511,22 @@ function buildDrawer() {
       h('div.drawer-primary',
         navItem('/', 'home', t('Home')),
         navItem('/library', 'local_library', t('Library')),
-        navItem('/want-to-read', 'bookmark_heart', t('Want to read')),
-        navItem('/bookmarks', 'bookmarks', t('Bookmarks & notes'))),
+        navItem('/want-to-read', 'bookmark', t('Want to read')),
+        navItem('/bookmarks', 'sticky_note_2', t('Bookmarks & notes'))),
       (mine.length + shared.length > 0) && group('libraries', t('Libraries'), [
         mine.length > 0 && h('div.drawer-sublabel', t('My libraries')),
         mine.map((l) => navItem(`/library/${l.id}`, KIND_ICON[l.kind], l.name, l.seriesCount)),
         mine.length > 0 && shared.length > 0 && h('div.drawer-sublabel', t('Shared libraries')),
         shared.map((l) => navItem(`/library/${l.id}`, KIND_ICON[l.kind], l.name, l.seriesCount)),
-      ], true),
+      ]),
       group('collections', t('Collections'), [
-        navItem('/collections', 'grid_view', t('All collections')),
+        navItem('/collections', 'grid_view', t('Collections')),
         navItem('/reading-lists', 'format_list_numbered', t('Reading lists')),
-        d.collections.map((c) => navItem(`/collection/${c.id}`, c.promoted ? 'public' : 'collections_bookmark', c.name, c.count)),
+        (showAllCollections ? d.collections : d.collections.slice(0, COLLECTION_LIMIT)).map((c) => navItem(`/collection/${c.id}`, c.promoted ? 'public' : 'collections_bookmark', c.name, c.count)),
+        d.collections.length > COLLECTION_LIMIT && h('button.nav-item.more-toggle', { type: 'button', onclick: () => {
+          showAllCollections = !showAllCollections;
+          buildDrawer();
+        } }, icon(showAllCollections ? 'expand_less' : 'expand_more'), h('span.label', showAllCollections ? t('Show fewer') : t('Show all {n} collections', { n: d.collections.length }))),
         newCollection,
       ]),
       d.filters.some((f) => f.inDrawer) && group('shelves', t('Shelves'), d.filters.filter((f) => f.inDrawer).map((f) => navItem(`/shelf/${f.id}`, 'filter_alt', f.name))),
@@ -456,7 +535,7 @@ function buildDrawer() {
         navItem('/journal', 'edit_note', t('Reading journal')),
         navItem('/stats', 'insights', t('Reading stats')),
         offlineSupported() && navItem('/offline', 'offline_pin', t('Saved offline')),
-      ], true),
+      ]),
       discovery.length > 0 && group('discover', t('Discover'), discovery),
       d.genres.length > 0 && group('genres', t('Genres'), [
         (showAllGenres ? d.genres : d.genres.slice(0, GENRE_LIMIT)).map((g) => navItem(`/genre/${encodeURIComponent(g.name)}`, null, g.name, g.count, { style: { '--dot': `oklch(0.7 0.13 ${hue(g.name)})` } })),
@@ -464,12 +543,16 @@ function buildDrawer() {
           showAllGenres = !showAllGenres;
           buildDrawer();
         } }, icon(showAllGenres ? 'expand_less' : 'expand_more'), h('span.label', showAllGenres ? t('Show fewer') : t('Show all {n} genres', { n: d.genres.length }))),
-      ])),
+      ], false)),
     h('div.drawer-footer',
       navItem('/activity', 'pending_actions', t('Activity center')),
       navItem('/settings', 'settings', t('Settings')),
-      isAdmin() && navItem('/settings/libraries', 'admin_panel_settings', t('Manage libraries')),
-      !isAdmin() && session.user?.homeDir && navItem('/settings/mylibs', 'folder_special', t('My libraries'))),
+      isAdmin() && navItem('/settings/libraries', 'layers', t('Manage libraries')),
+      !isAdmin() && session.user?.homeDir && navItem('/settings/mylibs', 'folder_special', t('My libraries')),
+      h('button.nav-item.rail-toggle', { type: 'button', title: rail ? t('Expand sidebar') : null, onclick: () => {
+        setSidebarRail(!sidebarRail());
+        document.querySelector('.rail-toggle')?.focus();
+      } }, icon(rail ? 'left_panel_open' : 'left_panel_close'), h('span.label', rail ? t('Expand sidebar') : t('Collapse sidebar')))),
   );
   highlight(location.hash.replace(/^#/, '') || '/');
   drawer.querySelector('.drawer-scroll').scrollTop = scrollTop;
@@ -517,7 +600,9 @@ function highlight(path) {
       (to === '/reading-lists' && root === 'reading-list')) a.setAttribute('aria-current', 'location');
     else a.removeAttribute('aria-current');
   }
-  const navKey = { '': 'home', library: 'library', series: 'library', genre: 'library', person: 'library', collection: 'library', collections: 'library', shelf: 'library', 'reading-lists': 'library', 'reading-list': 'library', search: 'library', recommended: 'home', 'want-to-read': 'want', bookmarks: 'bookmarks' }[root];
+  document.body.dataset.page = root || 'home';
+  document.body.classList.toggle('subpage', !TOP_LEVEL.includes(base));
+  const navKey = base === '/finder/downloads' ? 'downloads' : { '': 'home', library: 'library', series: 'library', genre: 'library', person: 'library', collection: 'library', collections: 'library', shelf: 'library', 'reading-lists': 'library', 'reading-list': 'library', search: 'library', recommended: 'home', 'want-to-read': 'want', bookmarks: 'bookmarks', finder: 'finder' }[root];
   for (const a of document.querySelectorAll('.bottom-nav a')) {
     if (a.dataset.nav === navKey) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');

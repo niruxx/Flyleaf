@@ -2,7 +2,7 @@
 
 import { syncThemeColor } from './ui.js';
 
-const FLYLEAF = { id: 'flyleaf', name: 'Flyleaf', hue: 158, chroma: 0.9, preview: ['#f8f8f1', '#14654c', '#cfe9db', '#a64a32'] };
+const FLYLEAF = { id: 'flyleaf', name: 'Paper & Ink', hue: 158, chroma: 0.9, preview: ['#17181b', '#e7aa9b', '#2c2f35', '#f1ece4'] };
 
 export const THEMES = [
   FLYLEAF,

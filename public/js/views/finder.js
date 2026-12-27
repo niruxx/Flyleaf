@@ -11,7 +11,7 @@ import { languageBadge } from '../components/language-badge.js';
 import { contentRating, contentRatingBadge } from '../components/content-rating-badge.js';
 import { sourceHealth } from '../finder-source-health.js';
 import { groupDownloads } from '../download-groups.js';
-import { h, icon, iconButton, button, setButtonLabel, cover, dialog, snackbar, loading, skeleton, emptyState, stagger, field, formatBytes, timeAgo, libraryOptions, confirmDialog, toggleSwitch, pageBanner, formDialog, STATUS_LABEL } from '../ui.js';
+import { h, icon, iconButton, button, setButtonLabel, cover, dialog, snackbar, loading, skeleton, emptyState, stagger, field, formatBytes, timeAgo, libraryOptions, confirmDialog, toggleSwitch, pageBanner, formDialog, STATUS_LABEL, sheet } from '../ui.js';
 
 const KIND_LABEL = { get books() { return t('Books'); }, get manga() { return t('Manga'); }, get comics() { return t('Comics'); } };
 const LAST_SOURCE = 'flyleaf.finder.source';
@@ -48,10 +48,12 @@ export async function finderView(view, params, stale) {
   if (stale()) return;
   view.replaceChildren();
 
-  const downloadsBtn = button(t('Downloads'), { variant: 'tonal', icon: 'download', onclick: () => navigate('/finder/downloads') });
-  const head = h('div.page-head.enter', h('h1', t('Content Finder')),
+  const downloadsBtn = button(t('Downloads'), { variant: 'outlined', icon: 'download', onclick: () => navigate('/finder/downloads') });
+  const head = h('header.finder-head.enter',
+    h('div', h('h1', t('Content Finder')),
+      h('p', t('Search the sources your admin has installed and download straight into a library. Only download books you’re allowed to.'))),
     h('div.finder-actions', downloadsBtn,
-      isAdmin() && button(t('Plugins'), { variant: 'text', icon: 'tune', onclick: () => navigate('/settings/plugins') })));
+      isAdmin() && button(t('Plugins'), { variant: 'outlined', icon: 'extension', onclick: () => navigate('/settings/plugins') })));
 
   if (!sources.length) {
     view.append(h('div.page', head, emptyState('extension_off', t('No sources yet'), isAdmin() ? t('Install a plugin to start finding books.') : t('The admin hasn’t installed any sources yet.'),
@@ -81,15 +83,15 @@ export async function finderView(view, params, stale) {
   let kindFilter = '';
   const matchesFilter = (s) => health.allows(s.id) && (!kindFilter || (s.kinds || []).includes(kindFilter)) && (!sourceFilter || `${s.name} ${s.description || ''} ${s.language || ''} ${languageName(s.language)}`.toLowerCase().includes(sourceFilter));
   const kindsAvailable = [...new Set(sources.flatMap((s) => s.kinds || []))].filter((k) => KIND_LABEL[k]);
-  const kindChips = h('div.chip-row.kind-chips');
+  const kindChips = h('div.tabbar.kind-tabs', { role: 'group', 'aria-label': t('Media type') });
   function renderKinds() {
     if (kindsAvailable.length < 2) return kindChips.replaceChildren();
-    kindChips.replaceChildren(...['', ...kindsAvailable].map((k) => h('button.chip.state', { type: 'button', 'aria-pressed': String(kindFilter === k), onclick: () => {
+    kindChips.replaceChildren(...['', ...kindsAvailable].map((k) => h('button', { type: 'button', 'aria-pressed': String(kindFilter === k), onclick: () => {
       kindFilter = k;
       renderKinds();
       renderChips();
       if (current === ALL) run(true);
-    } }, icon(k === 'books' ? 'menu_book' : k === 'manga' ? 'auto_stories' : k === 'comics' ? 'photo_library' : 'select_all'), k ? KIND_LABEL[k] : t('Everything'))));
+    } }, icon(k === 'books' ? 'menu_book' : k === 'manga' ? 'auto_stories' : k === 'comics' ? 'chat_bubble' : 'apps'), k ? KIND_LABEL[k] : t('Everything'))));
   }
   const searchable = () => ready.filter(matchesFilter);
   const sourceFind = h('input.source-find', { type: 'search', placeholder: t('Find a source ({length})…', { length: sources.length }), 'aria-label': t('Find a source'), autocomplete: 'off',
@@ -108,13 +110,51 @@ export async function finderView(view, params, stale) {
   const chips = h('div.source-chips', { role: 'tablist' });
   function renderChips() {
     const shownSources = sources.filter((s) => matchesFilter(s) || (s.id === current && health.allows(s.id)));
+    drawSourceButton();
     chips.replaceChildren(...[
       h('button.chip.state', { type: 'button', role: 'tab', 'aria-pressed': String(current === ALL), onclick: () => pick(ALL) }, icon('travel_explore'),
-        t('ALL')),
+        h('span.source-name', t('All sources ({count})', { count: searchable().length }))),
       !shownSources.length && h('span.body-small.muted', t('No source matches.')),
       ...shownSources.map((s) => h('button.chip.state', { type: 'button', role: 'tab', 'aria-pressed': String(current === s.id), title: s.description || s.name, onclick: () => pick(s.id) },
         sourceIcon(s), h('span.source-name', [s.name, languageName(s.language)].filter(Boolean).join(' · ')), (s.needsSetup || s.error || health.failures.has(s.id)) && icon('warning'))),
     ].filter(Boolean));
+  }
+  // The source list lives in a panel: a dropdown on wide screens, a sheet on phones.
+  const phone = () => matchMedia('(max-width: 599px)').matches;
+  function togglePanel(panel, btn, title) {
+    if (!phone()) {
+      panel.hidden = !panel.hidden;
+      btn.setAttribute('aria-expanded', String(!panel.hidden));
+      return;
+    }
+    const home = document.createComment('');
+    panel.before(home);
+    panel.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    sheet((close) => {
+      panel.closeSheet = close;
+      return h('div.panel-sheet', h('div.panel-sheet-head', h('h2.title-large', title), iconButton('close', t('Close'), close)), panel);
+    }, { label: title });
+    panel.closest('dialog').addEventListener('close', () => {
+      panel.closeSheet = null;
+      panel.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+      if (home.isConnected) { home.replaceWith(panel); btn.focus(); }
+    });
+  }
+  function closePanel(panel, btn) {
+    if (panel.closeSheet) return panel.closeSheet();
+    panel.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+  }
+  const sourceButton = h('button.finder-source-button', { type: 'button', 'aria-expanded': 'false', onclick: () => togglePanel(sourcePanel, sourceButton, t('Sources')) });
+  function drawSourceButton() {
+    const src = current !== ALL && sources.find((s) => s.id === current);
+    sourceButton.replaceChildren(...[
+      src ? sourceIcon(src) : icon('layers'),
+      h('span', src ? [src.name, languageName(src.language)].filter(Boolean).join(' · ') : t('All sources ({count})', { count: searchable().length })),
+      sources.some((s) => health.failures.has(s.id)) && icon('warning', 'source-warning'),
+      icon('expand_more')].filter(Boolean));
   }
   const healthPanel = h('details.finder-health');
   function refreshHealth() {
@@ -176,9 +216,17 @@ export async function finderView(view, params, stale) {
   }
   // Genres of the current source (sources with genres()); '' = none picked.
   let genre = '';
-  const genreRow = h('div.chip-row.genre-chips');
+  const genreRow = h('div.chip-row.genre-chips', { hidden: true });
+  const genreButton = button(t('Genre'), { variant: 'outlined', icon: 'category', hidden: true, 'aria-expanded': 'false', onclick: () => {
+    genreRow.hidden = !genreRow.hidden;
+    genreButton.setAttribute('aria-expanded', String(!genreRow.hidden));
+  } });
   async function renderGenres() {
     const src = current !== ALL && sourceById(current);
+    genreButton.hidden = !src?.hasGenres;
+    genreRow.hidden = true;
+    genreButton.setAttribute('aria-expanded', 'false');
+    setButtonLabel(genreButton, t('Genre'));
     if (!src?.hasGenres) return genreRow.replaceChildren();
     let list;
     try {
@@ -189,12 +237,14 @@ export async function finderView(view, params, stale) {
     if (current !== src.id) return;
     genreRow.replaceChildren(h('span.label-medium.muted', icon('category'), t('Genre')), ...[{ id: '', name: 'All' }, ...list].map((g) => h('button.chip.state', { type: 'button', 'aria-pressed': String(genre === g.id), dataset: { genre: g.id }, onclick: () => {
       genre = g.id;
+      setButtonLabel(genreButton, g.id ? g.name : t('Genre'));
       stack.length = 0;
       for (const b of genreRow.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.genre === g.id));
       run(true);
     } }, g.name)));
   }
   function pick(id) {
+    closePanel(sourcePanel, sourceButton);
     current = id;
     genre = '';
     renderGenres();
@@ -204,7 +254,7 @@ export async function finderView(view, params, stale) {
     run(true);
   }
 
-  const input = h('input', { type: 'search', placeholder: t('Search…'), value: query, 'aria-label': t('Search sources'), enterkeyhint: 'search', autocomplete: 'off' });
+  const input = h('input', { type: 'search', placeholder: t('Search titles, authors, or series…'), value: query, 'aria-label': t('Search sources'), enterkeyhint: 'search', autocomplete: 'off' });
   const searchBar = h('form.finder-search', { onsubmit: (e) => {
     e.preventDefault();
     query = input.value.trim();
@@ -248,13 +298,22 @@ export async function finderView(view, params, stale) {
   const sortField = field(t('Sort by'), { options: [
     { value: '', label: t('Best match') }, { value: 'status', label: t('Publication status') },
   ] });
-  const filters = h('form.finder-filters', { onsubmit: (e) => {
+  const filterButton = button(t('Filters'), { variant: 'outlined', icon: 'filter_alt', 'aria-expanded': 'false', class: 'finder-filter-button', onclick: () => togglePanel(filters, filterButton, t('Filters')) });
+  function drawFilterButton() {
+    const n = [tagFilter, ratingFilter, languageFilter, statusFilter, statusSort].filter(Boolean).length;
+    setButtonLabel(filterButton, n ? t('Filters ({count})', { count: n }) : t('Filters'));
+    filterButton.classList.toggle('filled', n > 0);
+    filterButton.classList.toggle('outlined', !n);
+  }
+  const filters = h('form.finder-filters', { hidden: true, onsubmit: (e) => {
     e.preventDefault();
     tagFilter = tagField.input.value.trim();
     ratingFilter = ratingField.input.value;
     languageFilter = languageField.input.value;
     statusFilter = statusField.input.value;
     statusSort = sortField.input.value === 'status';
+    drawFilterButton();
+    closePanel(filters, filterButton);
     run(true);
   } }, tagField, ratingField, languageField, statusField, sortField, button(t('Apply filters'), { type: 'submit', icon: 'filter_list' }),
   button(t('Clear filters'), { variant: 'text', onclick: () => {
@@ -264,6 +323,7 @@ export async function finderView(view, params, stale) {
     statusField.input.value = statusFilter = '';
     sortField.input.value = '';
     statusSort = false;
+    drawFilterButton();
     run(true);
   } }));
   const detailCache = new Map();
@@ -323,13 +383,15 @@ export async function finderView(view, params, stale) {
     return { ...r, items: items.filter(Boolean), filterIncomplete: incomplete && Boolean(tags.length || rating || language || status) };
   }
   const crumbs = h('div.finder-crumbs');
+  const sourcePanel = h('section.finder-sources', { hidden: true, 'aria-label': t('Sources') },
+    h('div.source-find-wrap', icon('search'), sourceFind), chips, healthPanel);
   const results = h('div.finder-results');
   const more = h('div.finder-more');
 
   view.append(h('div.page.finder', head,
-    h('p.body-medium.muted.enter', { style: { margin: '-8px 0 16px' } }, t('Search the sources your admin has installed and download straight into a library. Only download books you’re allowed to.')),
-    sources.length > 6 && h('div.source-find-wrap', icon('filter_list'), sourceFind),
-    kindChips, chips, healthPanel, searchBar, genreRow, filters, crumbs, results, more));
+    h('div.finder-top', searchBar, sourceButton), sourcePanel,
+    h('div.finder-bar', kindChips, h('div.finder-tools', genreButton, filterButton)), genreRow, filters,
+    crumbs, results, more));
   renderKinds();
   renderChips();
   refreshHealth();
@@ -381,18 +443,56 @@ export async function finderView(view, params, stale) {
   }
 
   function tile(src, item) {
-    const el = h('button.tile.finder-tile', { type: 'button', title: item.title, dataset: { source: src.id }, onclick: () => (item.folder ? openFolder(item, src) : openDetails(src, item)) },
-      item.folder
-        ? h('div.cover.folder-cover', icon('folder', 'filled'), h('div.ph-title', item.title))
-        : cover({ title: item.title, coverUrl: item.cover, format: src.kinds?.[0] === 'books' ? 'epub' : 'cbz' }, { showProgress: false }),
-      h('div.t-title', item.title),
-      current === ALL && h('div.t-sub.finder-source', { title: src.name }, t('Source: {name}', { name: src.name })),
-      !item.folder && h('div.card-badges', languageBadge(item.language || src.language, { source: !item.language }), contentRatingBadge(item, src)),
-      item.author && h('div.t-sub', item.author),
-      item.publicationStatus && h('div.t-sub', STATUS_LABEL[item.publicationStatus]),
+    const open = () => (item.folder ? openFolder(item, src) : openDetails(src, item));
+    const canFollow = !item.folder && !(src.kinds || []).includes('books') && libraries.some((l) => l.writable);
+    const el = h('article.tile.finder-tile', { dataset: { source: src.id } },
+      h('button.finder-open', { type: 'button', title: item.title, onclick: open },
+        item.folder
+          ? h('div.cover.folder-cover', icon('folder', 'filled'), h('div.ph-title', item.title))
+          : cover({ title: item.title, coverUrl: item.cover, format: src.kinds?.[0] === 'books' ? 'epub' : 'cbz' }, { showProgress: false }),
+        h('div.t-title', item.title),
+        item.author && h('div.t-sub', item.author)),
+      current === ALL && h('div.t-sub.finder-source', { title: t('Source: {name}', { name: src.name }) }, sourceIcon(src, 16), h('span', src.name)),
+      !item.folder && h('div.card-badges', languageBadge(item.language || src.language, { source: !item.language }), contentRatingBadge(item, src),
+        item.publicationStatus && h('span.t-sub', STATUS_LABEL[item.publicationStatus])),
+      !item.folder && h('div.finder-tile-actions',
+        iconButton('download', t('Download {title}', { title: item.title }), open, 'filled'),
+        canFollow && followButton(src, item)),
     );
     return el;
   }
+
+  /** Follow from the grid, into the library the details page would suggest. */
+  function followButton(src, item) {
+    const btn = iconButton('add', t('Follow {title}', { title: item.title }), async () => {
+      btn.disabled = true;
+      try {
+        const d = await api.finderDetails(src.id, item.id);
+        const usable = libraries.filter((l) => l.writable);
+        const fits = (l) => (src.kinds || []).includes(l.kind);
+        const lib = usable.find((l) => l.own && fits(l)) || usable.find(fits);
+        // No obvious library, or nothing that gets new chapters: let the details page ask.
+        if (!lib || !d.files.length) return openDetails(src, item);
+        const known = await api.followStatus(src.id, d.id).catch(() => null);
+        if (!known) await api.follow(followRequest(src, d, lib.id));
+        btn.querySelector('.icon').textContent = 'check';
+        btn.setAttribute('aria-pressed', 'true');
+        snackbar(known ? t('Already following “{title}”', { title: item.title })
+          : t('Following “{value}”. New chapters will download into {value2}.', { value: d.series || d.title, value2: lib.name }),
+        { action: t('Manage'), onAction: () => navigate('/finder/following'), duration: 6000 });
+      } catch (e) {
+        snackbar(e.message, { duration: 6000 });
+      } finally {
+        btn.disabled = false;
+      }
+    }, 'outlined');
+    return btn;
+  }
+  const followRequest = (src, d, libraryId) => ({
+    plugin: src.id, sourceId: d.id, libraryId, autoDownload: true,
+    book: { title: d.title, author: d.author, series: d.series, cover: d.cover, ageRating: d.ageRating, layout: d.layout },
+    files: d.files.map((f) => f.id),
+  });
 
   function openFolder(item, src) {
     if (current === ALL) {
@@ -618,11 +718,7 @@ export async function finderView(view, params, stale) {
           snackbar(t('Stopped following “{value}”', { value: d.series || d.title }));
         } else {
           if (!lib.input.value) return snackbar(t('Choose a library first.'));
-          following = await api.follow({
-            plugin: src.id, sourceId: d.id, libraryId: Number(lib.input.value), autoDownload: true,
-            book: { title: d.title, author: d.author, series: d.series, cover: d.cover, ageRating: d.ageRating, layout: d.layout },
-            files: d.files.map((f) => f.id),
-          });
+          following = await api.follow(followRequest(src, d, Number(lib.input.value)));
           snackbar(t('Following “{value}”. New chapters will download into {value2}.', { value: d.series || d.title, value2: usable.find((l) => l.id === Number(lib.input.value))?.name || t('the library') }), { action: t('Manage'), onAction: () => navigate('/finder/following'), duration: 6000 });
         }
         drawFollow();

@@ -17,8 +17,8 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
-    <meta name="theme-color" content="#f8f8f1" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#121c17" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#faf7f1" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#17181b" media="(prefers-color-scheme: dark)" />
 
     <script>
       // Apply the cached theme before first paint to avoid a flash.
@@ -32,12 +32,14 @@
           if (t.chroma != null) r.style.setProperty('--seed-chroma', t.chroma);
         }
         if (t.oled) r.dataset.oled = '';
+        if (localStorage.getItem('flyleaf.sidebar') === 'rail') r.dataset.sidebar = 'rail';
         if (t.noMotion || t.eink) r.classList.add('no-motion');
         if (t.eink) { r.classList.add('eink'); r.dataset.theme = 'light'; }
       } catch (e) {}
     </script>
 
-    <link rel="preload" href="/fonts/google-sans/latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/vendor/inter/files/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/vendor/lora/files/lora-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/css/m3.css" />
     <link rel="stylesheet" href="/css/app.css" />
     <link rel="stylesheet" href="/css/ambience.css" />
@@ -45,23 +47,22 @@
     <link rel="stylesheet" href="/css/reader.css" />
     <link rel="stylesheet" href="/css/expressive.css" />
     <link rel="stylesheet" href="/css/reading-room.css" />
-    <link rel="stylesheet" href="/css/workspace.css" />
-    <link rel="stylesheet" href="/css/touch-controls.css" />
+    <link rel="stylesheet" href="/css/paper-ink.css" />
+    <link rel="stylesheet" href="/css/paper-ink-pages.css" />
+    <link rel="stylesheet" href="/css/paper-ink-reader.css" />
     <script type="module" src="/js/main.js"></script>
   </head>
   <body class="bare">
-    <!-- Soft drifting colour and a dot grid behind the app (hidden when you set your own background). -->
-    <div class="ambient" aria-hidden="true">
-      <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
-      <div class="dots"></div>
-    </div>
     <header class="app-bar">
       <div class="start">
         <button class="icon-btn state menu-toggle" type="button" aria-label="Open navigation" title="Menu" aria-controls="app-navigation" aria-expanded="false">
           <span class="icon">menu</span>
         </button>
+        <button class="icon-btn state nav-back" type="button" aria-label="Back" title="Back">
+          <span class="icon">arrow_back</span>
+        </button>
         <a class="brand" href="#/" aria-label="Flyleaf home">
-          <span class="logo"><span class="icon filled">auto_stories</span></span>
+          <span class="logo"><svg class="leaf" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M22 2.6C13.2 2.7 6.3 5.2 4 10.9c-1.1 2.7-.7 5.1.7 6.8L1.8 21.5l1.4 1.1 3-3.9c3.9 1.5 8.7.4 11.4-3.5C20.3 11.3 21 6.9 22 2.6zM6.1 16.3C8.8 12.3 12.6 9.2 17.3 7 13.1 10 9.9 13.2 7.5 17z"/></svg></span>
           <span class="word">Flyleaf</span>
         </a>
       </div>
@@ -78,9 +79,9 @@
     <nav class="bottom-nav" aria-label="Main">
       <a href="#/" data-nav="home"><span class="pill state"><span class="icon">home</span></span>Home</a>
       <a href="#/library" data-nav="library"><span class="pill state"><span class="icon">local_library</span></span>Library</a>
-      <a href="#/want-to-read" data-nav="want"><span class="pill state"><span class="icon">bookmark_heart</span></span>Want to read</a>
-      <a href="#/bookmarks" data-nav="bookmarks"><span class="pill state"><span class="icon">bookmarks</span></span>Bookmarks</a>
-      <button type="button" class="mobile-menu-toggle" aria-controls="app-navigation" aria-expanded="false"><span class="pill state"><span class="icon" aria-hidden="true">menu</span></span>More</button>
+      <a href="#/finder" data-nav="finder"><span class="pill state"><span class="icon">explore</span></span>Discover</a>
+      <a href="#/finder/downloads" data-nav="downloads"><span class="pill state"><span class="icon">download</span></span>Downloads</a>
+      <button type="button" class="mobile-menu-toggle" aria-controls="app-navigation" aria-expanded="false"><span class="pill state"><span class="icon" aria-hidden="true">more_horiz</span></span>More</button>
     </nav>
 
     <div class="snackbar-host" aria-live="polite"></div>

@@ -315,6 +315,11 @@ export class PageEngine {
     }
   }
 
+  /** The room for pages changed without the window changing (settings docked beside them). */
+  stageResized() {
+    if (this.source.count && !this.destroyed) this.build();
+  }
+
   destroy() {
     this.destroyed = true;
     this.renderSeq++;
@@ -589,6 +594,12 @@ export class PageEngine {
       rtl: this.dir === 'rtl',
       onInput: (v) => this.shell.setPosition(`${v + 1} / ${this.count}`),
       onChange: (v) => this.go(v),
+    });
+    // Small previews need the server to scale pages, so PDFs (drawn here) and data saver go without.
+    this.shell.setThumbs?.(this.isPdf || this.source.width ? null : {
+      count: this.count,
+      spread: () => (this.scrollMode() ? [this.page] : this.spreadOf(this.page)),
+      go: (p) => this.go(p),
     });
     if (this.scrollMode()) this.buildStrip();
     else this.buildPaged();
