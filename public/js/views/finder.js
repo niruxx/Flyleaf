@@ -1,4 +1,4 @@
-import { norm, tokens, scoreText } from '../search.mjs';
+import { norm, tokens, scoreWork } from '../search.mjs';
 import { t, plural } from '../i18n.js';
 // Content Finder: search plugin sources and download books, manga and comics
 // into your libraries.
@@ -320,7 +320,7 @@ export async function finderView(view, params, stale) {
   function addResult(grid, src, item, term) {
     const el = tile(src, item);
     if (!term) return grid.append(el);
-    const score = scoreText(item.title, norm(term), tokens(term));
+    const score = scoreWork([item.title], [item.author], norm(term), tokens(term));
     el.dataset.score = score;
     let lo = 0, hi = grid.children.length;
     while (lo < hi) {
@@ -329,6 +329,24 @@ export async function finderView(view, params, stale) {
       else hi = mid;
     }
     grid.insertBefore(el, grid.children[lo] || null);
+    foldOthers(grid);
+  }
+
+  // Sources also match descriptions, tags and alternative titles. Keep results whose title or
+  // author doesn't match out of the way, but reachable: some are the same work under another name.
+  function foldOthers(grid) {
+    const others = [...grid.children].filter((el) => Number(el.dataset.score) === 0);
+    if (!others.length) return;
+    if (!grid.othersBar) grid.before(grid.othersBar = h('div.finder-others'));
+    const anyClose = others.length < grid.children.length;
+    const folded = anyClose && !grid.showOthers;
+    for (const el of others) el.hidden = folded;
+    grid.othersBar.replaceChildren(anyClose
+      ? button(folded ? t('Show other results ({count})', { count: others.length }) : t('Hide other results'), {
+        variant: 'text', icon: folded ? 'expand_more' : 'expand_less',
+        onclick: () => { grid.showOthers = !grid.showOthers; foldOthers(grid); },
+      })
+      : h('p.body-medium.muted', t('No title or author matches your search. These are other results from the source.')));
   }
 
   function tile(src, item) {

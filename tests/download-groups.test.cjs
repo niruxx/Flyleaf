@@ -28,6 +28,12 @@ test('downloads group by book and preserve source, owner and library boundaries'
   assert.equal(rows[0].id, 1, 'sorting leaves the API response order unchanged');
   assert.equal(group([{ id: 1, title: 'Legacy book' }])[0].title, 'Legacy book');
   assert.equal(group([]).length, 0);
+
+  // Requested order, with unknown last; an older row without a status doesn't hide a known one.
+  const statuses = [null, 'hiatus', 'cancelled', 'completed', 'ongoing'].map((publicationStatus, i) =>
+    ({ ...base, id: 20 + i, sourceId: `s${i}`, bookTitle: `Book ${i}`, publicationStatus }));
+  statuses.unshift({ ...statuses[4], id: 10, publicationStatus: null });
+  assert.deepEqual(Array.from(group(statuses, 'publication_status'), (g) => g.title), ['Book 4', 'Book 3', 'Book 2', 'Book 1', 'Book 0']);
 });
 
 test('clearing a book removes only its entries in the selected status', (t) => {

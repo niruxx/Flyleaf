@@ -15,8 +15,10 @@ test('ALL combines sources, preserves source identities, and paginates independe
   const addResult = vm.runInNewContext(text.slice(text.indexOf('  function addResult('), text.indexOf('  function tile(')) + '; addResult', {
     ...require('../public/js/search.mjs'),
     tile: (src, item) => ({ dataset: {}, key: `${src.id}:${item.id}` }),
+    h: node, button: (label) => label, t: s => s,
   });
   grid.insertBefore = (el, ref) => grid.children.splice(ref ? grid.children.indexOf(ref) : grid.children.length, 0, el);
+  grid.before = () => {};
   const load = vm.runInNewContext(body + '; loadAllPages', {
     AbortSignal, searchController: new AbortController(),
     health: { allows: () => true, clear() {}, hideFailed: false }, refreshHealth() {}, renderChips() {}, markFailure() {},
@@ -32,6 +34,8 @@ test('ALL combines sources, preserves source identities, and paginates independe
   });
   await load();
   assert.deepEqual(grid.children.map(el => el.key), ['a:page1', 'a:same']);
+  assert.deepEqual(grid.children.map(el => Boolean(el.hidden)), [false, true], 'results matching neither title nor author are folded');
+  assert.equal(grid.othersBar.children.length, 1);
   assert.equal(notices.children.length, 1);
   assert.equal(states[0].page, 1);
   assert.equal(states[1].page, 0);

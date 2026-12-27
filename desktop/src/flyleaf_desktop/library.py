@@ -35,6 +35,7 @@ class LibraryPage(QWidget):
         self._cover_active = 0
         self._show_covers = True
         self._catalog_sort = "default"
+        self._browse_sort = "name"
         layout = QHBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
         self.sidebar = QListWidget()
@@ -184,13 +185,16 @@ class LibraryPage(QWidget):
         grid, icon = GRID_SIZES.get(prefs["cardSize"], GRID_SIZES["standard"])
         self.grid.setGridSize(QSize(*grid))
         self.grid.setIconSize(QSize(*icon))
-        index = max(0, self.sort.findData(prefs["sort"]))
+        self._sync_search_sort()
+        preferred = prefs["sort"] if self.sort.findData(prefs["sort"]) >= 0 else "name"
         sort_changed = prefs["sort"] != self._catalog_sort
         self._catalog_sort = prefs["sort"]
         if initial or sort_changed:
-            self.sort.blockSignals(True)
-            self.sort.setCurrentIndex(index)
-            self.sort.blockSignals(False)
+            self._browse_sort = preferred
+            if self.sort.currentData() != "relevance":
+                self.sort.blockSignals(True)
+                self.sort.setCurrentIndex(self.sort.findData(preferred))
+                self.sort.blockSignals(False)
         if initial:
             self.read_filter.blockSignals(True)
             self.read_filter.setCurrentIndex(0)
@@ -209,6 +213,22 @@ class LibraryPage(QWidget):
             self._pump_covers()
         if not initial and sort_changed and self._mode == "library":
             self._load_series(True)
+
+    def _sync_search_sort(self) -> None:
+        """Offer "Best match" only while searching, and start each search with it."""
+        searching = bool(self.search.text().strip())
+        index = self.sort.findData("relevance")
+        if searching == (index >= 0):
+            return
+        self.sort.blockSignals(True)
+        if searching:
+            self._browse_sort = self.sort.currentData()
+            self.sort.insertItem(0, "Best match", "relevance")
+            self.sort.setCurrentIndex(0)
+        else:
+            self.sort.removeItem(index)
+            self.sort.setCurrentIndex(self.sort.findData(self._browse_sort))
+        self.sort.blockSignals(False)
 
     def clear_session(self) -> None:
         self._session += 1
@@ -425,6 +445,8 @@ class LibraryPage(QWidget):
         return self._generation
 
     def _load_series(self, reset: bool) -> None:
+        if reset:
+            self._sync_search_sort()
         generation = self._begin_load() if reset else self._generation
         self.more_button.setEnabled(False)
         offset = len(self._records)

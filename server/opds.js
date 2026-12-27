@@ -14,7 +14,8 @@ const auth = require('./auth');
 const archive = require('./archive');
 const settings = require('./settings');
 const { listSeries, getSeries, seriesBooks, getBook, BOOK_SELECT, toBook } = require('./serialize');
-const { accessFilter, listsLibrary, likeArg, json } = require('./util');
+const { accessFilter, listsLibrary, json } = require('./util');
+const { rankSeries } = require('./search');
 const { ORIGINAL_MIME } = require('./routes/books');
 const { seriesQuery } = require('./routes/series');
 
@@ -207,15 +208,15 @@ router.get('/:key/search.xml', (req, res) => {
 </OpenSearchDescription>`);
 });
 
+/** Best matches first, as in the web app. A blank search lists everything. */
+const searchFilter = (user, term) => (term ? { rankIds: rankSeries(user, term), sort: 'relevance' } : {});
+
 router.get('/:key/search', (req, res) => {
   const term = String(req.query.q || req.query.query || '').trim();
-  const like = likeArg(term);
   seriesFeed(req, res, {
     id: `search:${term}`,
     title: `Search: ${term}`,
-    where: [`(s.name LIKE ? ESCAPE '\\' OR s.localized_name LIKE ? ESCAPE '\\' OR b.title LIKE ? ESCAPE '\\'
-             OR EXISTS (SELECT 1 FROM json_each(s.people) j WHERE json_extract(j.value, '$.name') LIKE ? ESCAPE '\\'))`],
-    args: [like, like, like, like],
+    ...searchFilter(req.user, term),
   });
 });
 
@@ -406,12 +407,9 @@ router.get('/:key/v2/series/:id', (req, res) => {
 
 router.get('/:key/v2/search', (req, res) => {
   const term = String(req.query.query || req.query.q || '').trim();
-  const like = likeArg(term);
   seriesFeed2(req, res, {
     title: `Search: ${term}`,
-    where: [`(s.name LIKE ? ESCAPE '\\' OR s.localized_name LIKE ? ESCAPE '\\' OR b.title LIKE ? ESCAPE '\\'
-             OR EXISTS (SELECT 1 FROM json_each(s.people) j WHERE json_extract(j.value, '$.name') LIKE ? ESCAPE '\\'))`],
-    args: [like, like, like, like],
+    ...searchFilter(req.user, term),
   });
 });
 
