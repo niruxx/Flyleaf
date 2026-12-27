@@ -15,7 +15,7 @@ test('ALL combines sources, preserves source identities, and paginates independe
   const addResult = vm.runInNewContext(text.slice(text.indexOf('  function addResult('), text.indexOf('  function tile(')) + '; addResult', {
     ...require('../public/js/search.mjs'),
     tile: (src, item) => ({ dataset: {}, key: `${src.id}:${item.id}` }),
-    h: node, button: (label) => label, t: s => s,
+    statusSort: false, h: node, button: (label) => label, t: s => s,
   });
   grid.insertBefore = (el, ref) => grid.children.splice(ref ? grid.children.indexOf(ref) : grid.children.length, 0, el);
   grid.before = () => {};

@@ -1,4 +1,5 @@
 import { norm, tokens, scoreWork } from '../search.mjs';
+import { publicationRank } from '../publication-status.mjs';
 import { t, plural } from '../i18n.js';
 // Content Finder: search plugin sources and download books, manga and comics
 // into your libraries.
@@ -10,7 +11,7 @@ import { languageBadge } from '../components/language-badge.js';
 import { contentRating, contentRatingBadge } from '../components/content-rating-badge.js';
 import { sourceHealth } from '../finder-source-health.js';
 import { groupDownloads } from '../download-groups.js';
-import { h, icon, iconButton, button, setButtonLabel, cover, dialog, snackbar, loading, skeleton, emptyState, stagger, field, formatBytes, timeAgo, libraryOptions, confirmDialog, toggleSwitch, pageBanner, formDialog } from '../ui.js';
+import { h, icon, iconButton, button, setButtonLabel, cover, dialog, snackbar, loading, skeleton, emptyState, stagger, field, formatBytes, timeAgo, libraryOptions, confirmDialog, toggleSwitch, pageBanner, formDialog, STATUS_LABEL } from '../ui.js';
 
 const KIND_LABEL = { get books() { return t('Books'); }, get manga() { return t('Manga'); }, get comics() { return t('Comics'); } };
 const LAST_SOURCE = 'flyleaf.finder.source';
@@ -219,6 +220,8 @@ export async function finderView(view, params, stale) {
   let tagFilter = '';
   let ratingFilter = '';
   let languageFilter = '';
+  let statusFilter = '';
+  let statusSort = false;
   const tagField = field(t('Genres and book tags'), {
     placeholder: t('Space, Yuri'),
     support: t('Separate tags with commas. All tags must match. Filters check each loaded page; load more to check more books.'),
@@ -237,22 +240,35 @@ export async function finderView(view, params, stale) {
       .sort((a, b) => a.label.localeCompare(b.label)),
     { value: 'und', label: t('Unknown language') },
   ] });
+  const statusField = field(t('Publication status'), { options: [
+    { value: '', label: t('Any status') },
+    ...['ongoing', 'completed', 'cancelled', 'hiatus'].map((value) => ({ value, label: STATUS_LABEL[value] })),
+    { value: 'unknown', label: t('Unknown status') },
+  ] });
+  const sortField = field(t('Sort by'), { options: [
+    { value: '', label: t('Best match') }, { value: 'status', label: t('Publication status') },
+  ] });
   const filters = h('form.finder-filters', { onsubmit: (e) => {
     e.preventDefault();
     tagFilter = tagField.input.value.trim();
     ratingFilter = ratingField.input.value;
     languageFilter = languageField.input.value;
+    statusFilter = statusField.input.value;
+    statusSort = sortField.input.value === 'status';
     run(true);
-  } }, tagField, ratingField, languageField, button(t('Apply filters'), { type: 'submit', icon: 'filter_list' }),
+  } }, tagField, ratingField, languageField, statusField, sortField, button(t('Apply filters'), { type: 'submit', icon: 'filter_list' }),
   button(t('Clear filters'), { variant: 'text', onclick: () => {
     tagField.input.value = tagFilter = '';
     ratingField.input.value = ratingFilter = '';
     languageField.input.value = languageFilter = '';
+    statusField.input.value = statusFilter = '';
+    sortField.input.value = '';
+    statusSort = false;
     run(true);
   } }));
   const detailCache = new Map();
   async function filterPage(src, r, { signal, onItem } = {}) {
-    if (!tagFilter && !ratingFilter && !languageFilter) {
+    if (!tagFilter && !ratingFilter && !languageFilter && !statusFilter && !statusSort) {
       r.items.forEach((item) => onItem?.(item));
       return r;
     }
@@ -261,6 +277,8 @@ export async function finderView(view, params, stale) {
     const tags = tagFilter.split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
     const rating = ratingFilter;
     const language = languageFilter;
+    const status = statusFilter;
+    const needsStatus = Boolean(status || statusSort);
     const items = [];
     let next = 0;
     // Limit detail lookups to four at a time, including on large source pages.
@@ -271,7 +289,7 @@ export async function finderView(view, params, stale) {
         if (item.folder) { items[index] = item; onItem?.(item); continue; }
         let metadata = item;
         const knownLabels = [...(item.genres || []), ...(item.tags || [])].map((v) => v.toLowerCase());
-        if (tags.some((tag) => !knownLabels.includes(tag)) || (rating && contentRating(item, src) === 'unknown') || (language && !item.language && !src.language)) {
+        if (tags.some((tag) => !knownLabels.includes(tag)) || (rating && contentRating(item, src) === 'unknown') || (language && !item.language && !src.language) || (needsStatus && !item.publicationStatus)) {
           const key = JSON.stringify([src.id, item.id]);
           let details = detailCache.get(key);
           if (!details && !detailSignal.aborted) {
@@ -285,6 +303,7 @@ export async function finderView(view, params, stale) {
             genres: [...(item.genres || []), ...(details.genres || [])],
             tags: [...(item.tags || []), ...(details.tags || [])],
             language: item.language || details.language,
+            publicationStatus: item.publicationStatus || details.publicationStatus,
             ageRating: details.ageRating ?? item.ageRating, nsfw: details.nsfw ?? item.nsfw,
           };
         }
@@ -293,13 +312,15 @@ export async function finderView(view, params, stale) {
         const matchesLanguage = !language || (language === 'und'
           ? !codes.length || codes.every((code) => code === 'und')
           : codes.some((code) => code === language || code.startsWith(`${language}-`)));
-        if (matchesLanguage && tags.every((tag) => labels.includes(tag)) && (!rating || contentRating(metadata, src) === rating) && !signal?.aborted) {
+        if (matchesLanguage && tags.every((tag) => labels.includes(tag)) && (!rating || contentRating(metadata, src) === rating)
+            && (!status || (metadata.publicationStatus || 'unknown') === status) && !signal?.aborted) {
           items[index] = { ...item, ...metadata };
           onItem?.(items[index]);
         }
       }
     }));
-    return { ...r, items: items.filter(Boolean), filterIncomplete: incomplete };
+    // Sorting alone hides nothing: books without details are listed last.
+    return { ...r, items: items.filter(Boolean), filterIncomplete: incomplete && Boolean(tags.length || rating || language || status) };
   }
   const crumbs = h('div.finder-crumbs');
   const results = h('div.finder-results');
@@ -319,13 +340,23 @@ export async function finderView(view, params, stale) {
   // Insert late arrivals and subsequent pages without rebuilding existing tiles.
   function addResult(grid, src, item, term) {
     const el = tile(src, item);
-    if (!term) return grid.append(el);
-    const score = scoreWork([item.title], [item.author], norm(term), tokens(term));
+    if (!term && !statusSort) return grid.append(el);
+    // Without search words everything is equally relevant.
+    const score = term ? scoreWork([item.title], [item.author], norm(term), tokens(term)) : 1;
+    const rank = statusSort ? publicationRank(item.publicationStatus) : 0;
     el.dataset.score = score;
+    el.dataset.rank = rank;
+    // Non-matches last, then by status when chosen, then the closest match.
+    const goesAfter = (other) => {
+      const otherScore = Number(other.dataset.score);
+      if (!otherScore !== !score) return !score;
+      const otherRank = Number(other.dataset.rank);
+      return otherRank === rank ? otherScore >= score : otherRank < rank;
+    };
     let lo = 0, hi = grid.children.length;
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
-      if (Number(grid.children[mid].dataset.score) >= score) lo = mid + 1;
+      if (goesAfter(grid.children[mid])) lo = mid + 1;
       else hi = mid;
     }
     grid.insertBefore(el, grid.children[lo] || null);
@@ -358,6 +389,7 @@ export async function finderView(view, params, stale) {
       current === ALL && h('div.t-sub.finder-source', { title: src.name }, t('Source: {name}', { name: src.name })),
       !item.folder && h('div.card-badges', languageBadge(item.language || src.language, { source: !item.language }), contentRatingBadge(item, src)),
       item.author && h('div.t-sub', item.author),
+      item.publicationStatus && h('div.t-sub', STATUS_LABEL[item.publicationStatus]),
     );
     return el;
   }
@@ -564,7 +596,7 @@ export async function finderView(view, params, stale) {
       if (!lib.input.value) return snackbar(t('Choose a library first.'));
       go.disabled = true;
       try {
-        await api.finderDownload(src.id, { libraryId: Number(lib.input.value), book: { title: d.title, author: d.author, series: d.series, cover: d.cover, ageRating: d.ageRating, layout: d.layout, sourceId: d.id, publicationStatus: d.status }, files: picked });
+        await api.finderDownload(src.id, { libraryId: Number(lib.input.value), book: { title: d.title, author: d.author, series: d.series, cover: d.cover, ageRating: d.ageRating, layout: d.layout, sourceId: d.id, publicationStatus: d.publicationStatus }, files: picked });
         close();
         snackbar(t('Downloading {value}…', { value: picked.length === 1 ? t('“{title}”', { title: d.title }) : t('{length} files', { length: picked.length }) }), { action: t('View'), onAction: () => navigate('/finder/downloads') });
         import('../shell.js').then((m) => m.refreshDownloadsBadge());

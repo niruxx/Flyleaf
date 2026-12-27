@@ -9,7 +9,7 @@
 plugin = {
   id = "mihon",
   name = "Mihon extensions",
-  version = "1.2.0",
+  version = "1.2.1",
   author = "Flyleaf",
   description = "Use Mihon/Tachiyomi extensions as sources, through Flyleaf’s extension runtime or a Suwayomi-Server you run.",
   site = "https://github.com/Suwayomi/Suwayomi-Server",
@@ -76,10 +76,12 @@ function sources()
   return out
 end
 
+local STATUS = { ONGOING = "Ongoing", COMPLETED = "Completed", LICENSED = "Licensed", PUBLISHING_FINISHED = "Finished", CANCELLED = "Cancelled", ON_HIATUS = "On hiatus" }
+
 local function manga_list(r)
   local items = {}
   for _, m in ipairs(r.mangaList or {}) do
-    items[#items + 1] = { id = tostring(m.id), title = m.title, author = m.author, cover = abs(m.thumbnailUrl) }
+    items[#items + 1] = { id = tostring(m.id), title = m.title, author = m.author, cover = abs(m.thumbnailUrl), status = STATUS[m.status] }
   end
   return { items = items, hasMore = r.hasNextPage == true }
 end
@@ -92,8 +94,6 @@ end
 function latest(page)
   return manga_list(api("/source/" .. source.id .. "/popular/" .. (page or 1)))
 end
-
-local STATUS = { ONGOING = "Ongoing", COMPLETED = "Completed", LICENSED = "Licensed", PUBLISHING_FINISHED = "Finished", CANCELLED = "Cancelled", ON_HIATUS = "On hiatus" }
 
 function details(id)
   local m = api("/manga/" .. id .. "?onlineFetch=true")

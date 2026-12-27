@@ -10,7 +10,7 @@
 plugin = {
   id = "ao3",
   name = "Archive of Our Own",
-  version = "1.0.1",
+  version = "1.0.2",
   author = "Flyleaf",
   description = "Fan fiction from AO3, downloaded as EPUB with title, author, fandoms and tags.",
   site = "https://archiveofourown.org",
@@ -57,6 +57,13 @@ local function allowed(rating)
   return settings.mature or not (rating == "Mature" or rating == "Explicit")
 end
 
+-- "3/10" or "3/?" is still being posted; "10/10" is complete.
+local function publication(chapters)
+  local done, total = (chapters and chapters.text or ""):gsub(",", ""):match("(%d+)%s*/%s*([%d?]+)")
+  if not done then return nil end
+  return done == total and "completed" or "ongoing"
+end
+
 -- Turn a page of work blurbs into results.
 local function blurbs(body)
   local items = {}
@@ -73,6 +80,7 @@ local function blurbs(body)
       items[#items + 1] = {
         id = id,
         title = link.text,
+        publicationStatus = publication(html.select_one(li.html, "dd.chapters")),
         author = #authors > 0 and table.concat(authors, ", ") or "Anonymous",
         summary = join(" · ", #fandoms > 0 and table.concat(fandoms, ", ") or nil, rtitle, words and (words.text .. " words") or nil)
           .. (summary and ("\n" .. text.trim(summary.text)) or ""),
@@ -136,6 +144,7 @@ function details(id)
     summary = summary and text.trim(summary.text) or nil,
     genres = genres,
     status = join(" · ", rtitle, words and (words.text .. " words") or nil, chapters and ("chapters " .. chapters.text) or nil, status and status.text or nil),
+    publicationStatus = publication(chapters),
     ageRating = RATING_AGE[rtitle],
     url = BASE .. "/works/" .. id,
     files = {},
