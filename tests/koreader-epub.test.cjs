@@ -21,6 +21,10 @@ test('EPUB export preserves Foliate CFI paths and invalidates replaced source re
   assert.equal(await existingRendition(book), file);
   assert.equal(await toEpub(book), file);
   assert.deepEqual(await fs.readFile(book.path), original);
+  const exported = await fs.readFile(file);
+  await fs.rm(file);
+  await new Promise(resolve => setTimeout(resolve, 2100)); // ZIP times have two-second precision
+  assert.deepEqual(await fs.readFile(await toEpub(book)), exported, 'a rebuilt export keeps its checksum');
   const zip = await JSZip.loadAsync(await fs.readFile(file));
   assert.equal(await zip.file('mimetype').async('string'), 'application/epub+zip');
   const { DOMParser } = require('@xmldom/xmldom');

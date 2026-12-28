@@ -86,7 +86,7 @@ const R = [
   ['get', '/books/{id}/reader', 'Books', 'Everything the reader needs: book, settings, annotations'],
   ['get', '/books/{id}/cover', 'Books', 'Book cover (image)', { returns: 'image/*' }],
   ['get', '/books/{id}/file', 'Books', 'File for in-browser reading (TXT, DOCX and RTF are converted to EPUB)', { returns: 'file' }],
-  ['get', '/books/{id}/download', 'Books', 'Original file as an attachment (image folders are zipped)', { perm: 'download', returns: 'file' }],
+  ['get', '/books/{id}/download', 'Books', 'Original file as an attachment (image folders are zipped)', { perm: 'download', query: { format: 'epub – convert MOBI/AZW3 to an EPUB that syncs with KOReader' }, returns: 'file' }],
   ['get', '/books/{id}/shares', 'Books', 'List your active links for a book'],
   ['post', '/books/{id}/shares', 'Books', 'Create an expiring link for one book', { perm: 'download', body: { locator: 'string or null', allowDownload: 'boolean, default false', days: '1 | 7 | 30, default 7' }, returns: '{ id, path, expiresAt }' }],
   ['delete', '/book-shares/{id}', 'Books', 'Revoke one of your book links'],

@@ -490,7 +490,14 @@ async function originalFile(req, res, book, { scoped = false } = {}) {
   }
   res.download(book.path, path.basename(book.path), { dotfiles: 'allow' }, (err) => err && !res.headersSent && res.status(404).end());
 }
-router.get('/books/:id/download', requirePermission('download', 'Downloading isn’t enabled for your account.'), readAsset(originalFile));
+router.get('/books/:id/download', requirePermission('download', 'Downloading isn’t enabled for your account.'), readAsset(async (req, res, book) => {
+  if (req.query.format !== 'epub' || !['mobi', 'azw3'].includes(book.format)) return originalFile(req, res, book);
+  // A position-preserving EPUB for KOReader, which cannot open KF8 itself.
+  try {
+    const file = await require('../koreader-epub').toEpub(book);
+    res.download(file, `${path.basename(book.path, path.extname(book.path))}.epub`, { dotfiles: 'allow' }, (err) => err && !res.headersSent && res.status(404).end());
+  } catch (err) { res.status(422).json({ error: err.message }); }
+}));
 
 // ---------------------------------------------------------------------------
 // Audiobooks: the track list (with chapters and length when the file has them), and each track
