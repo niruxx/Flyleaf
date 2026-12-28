@@ -129,9 +129,8 @@ These are focused review findings and hardening tasks, not a completed security 
 - 🟨 **Safe scans on unavailable storage**: catalog preservation and reconnect checks are implemented. Validate
   behavior on disconnected SMB/NFS mounts and physical drive replacement.
   Review: [scanner](server/scanner.js).
-- ⬜ **Restore a green regression suite**: repair missing `server/metadata-match.js` and
-  read-aloud test dependencies; resolve the previously observed MOBI DOM-profile and
-  KF8/KOReader rendition failures. Reconcile completed-feature claims with passing tests.
+- ✅ **Restore a green regression suite**: metadata matching, publisher selectors, Kobo
+  stylesheets and KF8/KOReader renditions are back and covered by passing tests.
 - ⬜ **Repeatable checks and CI**: add one documented test command, isolated temporary
   databases, formatting/lint checks, frontend import validation and CI on supported Node
   versions and operating systems. Add real browser journeys alongside demo-API screenshots.

@@ -11,9 +11,9 @@ const DB_PATH = path.join(config.dataDir, 'flyleaf.db');
 const db = new DatabaseSync(DB_PATH);
 
 const PRAGMAS = `
+  PRAGMA busy_timeout = 5000;
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
-  PRAGMA busy_timeout = 5000;
 `;
 db.exec(PRAGMAS);
 
