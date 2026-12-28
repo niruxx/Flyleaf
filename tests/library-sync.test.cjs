@@ -23,7 +23,8 @@ function setup(t, dataDir) {
       require: (name) => {
         if (name === 'node:sqlite') return { DatabaseSync: function () { return new DatabaseSync(':memory:'); } };
         if (file.endsWith(`${path.sep}db.js`) && name === 'node:fs') return { mkdirSync() {} };
-        if (name.endsWith('/config')) return { dataDir: dataDir || '<memory>', cacheDir: dataDir && path.join(dataDir, 'cache') };
+        // NUL is invalid in paths on every OS, so tests without a data folder never write a cache.
+        if (name.endsWith('/config')) return { dataDir: dataDir || '\0memory', cacheDir: dataDir && path.join(dataDir, 'cache') };
         if (name.endsWith('/auth')) return auth;
         if (name.endsWith('/events')) return { emit: (...args) => events.push(args) };
         if (['./plugins/manager', './plugins/downloads', '../covers', '../providers', '../metadata-service', '../scanner'].includes(name)) return {};
@@ -400,6 +401,10 @@ test('KOReader EPUB downloads bind KF8 progress to the original book and reject 
   load('server/client-sync.js').saveProgress(user, { id: 1 }, { percent: 0.5, position: 'epubcfi(/6/2!/4/2/1:8)' });
   const pulled = await request(router, 'GET', '/syncs/progress/' + document, {}, headers);
   assert.equal(pulled.body.progress, '/body/DocFragment[1]/body/p[1]/text()[1].8');
+  fs.rmSync(rendition);
+  const rebuilt = await request(router, 'GET', '/syncs/progress/' + document, {}, headers);
+  assert.equal(rebuilt.status, 200, 'clearing the cache does not unbind the device');
+  assert.equal(rebuilt.body.progress, pulled.body.progress);
   user.role = 'guest'; user.visibleLibraryIds = [];
   assert.equal((await request(router, 'GET', '/syncs/progress/' + document, {}, headers)).status, 404);
   user.role = 'admin'; user.visibleLibraryIds = [1];

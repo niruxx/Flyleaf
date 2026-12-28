@@ -87,7 +87,8 @@ ways, including positions that have never been pushed from KOReader.
 Conversion uses the pinned Foliate importer in a bounded worker, packages its
 chapter DOMs and resolved resources, and verifies that serialization preserves
 every text CFI path. Originals remain byte-identical. Renditions are cached by
-source revision; replacing the source rejects old rendition checksums. Download
+source revision and rebuild to identical bytes, so clearing the cache does not break
+sync for a device that has already synced. Replacing the source rejects old rendition checksums. Download
 the new EPUB after replacement. A conversion failure returns 422 with a reason,
 including encrypted files, fixed-layout KF8, unsupported resources or changed text
 paths. Inputs are limited to 64 MiB and two concurrent conversions, with a
