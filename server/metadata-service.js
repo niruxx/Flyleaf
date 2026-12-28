@@ -5,7 +5,8 @@
 const { q } = require('./db');
 const providers = require('./providers');
 const covers = require('./covers');
-const { json, similarity, mergeLinks } = require('./util');
+const { json, mergeLinks } = require('./util');
+const { bestMatch } = require('./metadata-match');
 const log = require('./log').logger('metadata');
 
 const FIELDS = ['name', 'localized_name', 'summary', 'status', 'year', 'publisher', 'age_rating', 'genres', 'tags', 'people', 'links', 'cover', 'external_rating'];
@@ -64,16 +65,13 @@ async function applyToSeries(seriesId, result, { fields = FIELDS, force = false,
 const autoQueue = [];
 let autoRunning = false;
 
-function bestMatch(name, results) {
-  let best = null;
-  for (const r of results) {
-    const score = Math.max(similarity(name, r.title), ...(r.altTitles || []).map((t) => similarity(name, t)));
-    if (!best || score > best.score) best = { result: r, score };
-  }
-  return best && best.score >= 0.86 ? best.result : null;
-}
-
 async function autoMatchSeries(series, lib) {
+  const books = q('SELECT embedded, author FROM books WHERE series_id = ? AND missing = 0').all(series.id)
+    .map((b) => ({ ...json(b.embedded, {}), author: b.author }));
+  const embeddedPeople = books.flatMap((b) => b.people || []);
+  // An author corrected by hand replaces what the file says.
+  const writers = books.flatMap((b) => b.authorOverride
+    ? [b.author, ...String(b.author || '').split(/[,;&]/)].filter(Boolean).map((name) => ({ name, role: 'Writer' })) : b.people || []);
   const sources = json(lib.sources, null) || providers.DEFAULT_SOURCES[lib.kind];
   let providerError = null;
   for (const id of sources) {
@@ -87,10 +85,12 @@ async function autoMatchSeries(series, lib) {
       log.file(`${p.name} search failed for "${series.name}": ${err.message}`);
       continue;
     }
-    const match = bestMatch(series.name, results);
+    const match = bestMatch(series.name, results, writers);
     if (!match) continue;
     const full = await p.details(match.id).catch(() => match);
-    await applyToSeries(series.id, full, { coverPolicy: lib.cover_policy, fields: FIELDS.filter((f) => f !== 'name') });
+    if (!bestMatch(series.name, [full], writers)) continue;
+    await applyToSeries(series.id, full, { coverPolicy: lib.cover_policy,
+      fields: FIELDS.filter((f) => f !== 'name' && (f !== 'people' || !embeddedPeople.length)) });
     return full;
   }
   if (providerError) throw providerError;

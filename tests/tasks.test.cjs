@@ -72,7 +72,7 @@ test('task migration, history, progress, owner scoping, retries and restart reco
 test('metadata provider outages remain retryable rather than being recorded as no match', async () => {
   const writes = [];
   const service = load('server/metadata-service.js', {
-    './db': { q: sql => ({ run: (...args) => writes.push([sql, args]) }) },
+    './db': { q: sql => ({ run: (...args) => writes.push([sql, args]), all: () => [] }) },
     './providers': { DEFAULT_SOURCES: { books: ['source'] }, get: () => ({ name: 'Source', search: async () => { throw new Error('Source is unavailable'); } }) },
     './covers': {}, './util': { json: (_, fallback) => fallback, similarity: () => 0, mergeLinks: () => [] },
     './log': { logger: () => ({ file() {} }) },
