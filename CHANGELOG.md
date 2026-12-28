@@ -8,6 +8,38 @@ How to write an entry: add a `## [version] – YYYY-MM-DD` heading at the top (a
 `### Fixed` with one bullet per change. Start a bullet with **the feature in bold** and say what
 it does for readers in a sentence – that's what shows up in the card.
 
+## [2.9.0] – 2026-12-27
+
+A new look, smooth motion everywhere, and your place kept across KOReader, Kobo and the web.
+
+### Added
+- **Animations throughout** – books open out of their cover and close back into it, settings step in and out, and panels, menus and the sidebar glide. *Settings → Accessibility* can turn animations off.
+- **KOReader sync** – your place syncs both ways, down to the text position in supported EPUB, FB2 and MOBI books. For Kindle formats, choose *Download EPUB for KOReader* in the book's details (*Settings → API & webhooks* has the setup).
+- **Kobo sync (experimental)** – send a collection of EPUBs to a Kobo and carry on where you left off, with the publisher's styling kept.
+- **Read aloud** – have ebooks read to you, sentence by sentence.
+- **Parallel reading** – show a second view of the book beside the first.
+- **Fits tonight** – say how much time you have and get something to read that fits.
+- **Reading journal** – private reflections next to your highlights.
+- **Spoiler protection** – *Protect future titles and covers* on a series page hides what you haven't reached yet.
+- **Reading positions** – go back to an earlier place in a book from its details.
+- **Tracking accounts** – connect AniList, MyAnimeList, MangaUpdates or Kitsu in *Settings → Account*.
+- **Share a book** – make a link to one book that expires by itself.
+- **Search all sources at once** – Content Finder combines results, with filters for genre, tags, rating, language and publication status.
+- **Activity center** – downloads, uploads, scans and device syncs in one place.
+- **For admins** – BookDrop to review files before they're imported, two-factor sign-in, and sign-in through OpenID Connect.
+
+### Changed
+- **Paper & Ink** – the whole interface has been redesigned, with a customizable Home page and a sidebar that collapses to icons.
+- **Better on phones** – larger controls, and layouts that make room for the keyboard.
+- **Smarter library search** – the closest matches come first.
+- **More careful automatic matching** – series are only matched when the title is exact and unambiguous, so sequels no longer get mixed up. Some may need matching by hand.
+- **Fuller credits** – writers, artists, translators and editors are listed separately, and authors you correct by hand stay corrected.
+
+### Fixed
+- **Page slides** – going forward no longer looks like going back.
+- **Book outlines** – the outline around a book you point at is no longer cut off at the top.
+- **Hidden summaries** – the *Show summary* button is visible again.
+
 ## [2.8.0] – 2026-10-27
 
 Find things faster in Content Finder.
