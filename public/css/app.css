@@ -4967,8 +4967,10 @@ html.has-bg body.scrolled .app-bar {
   font-size: 14px;
   font-weight: 600;
 }
+/* Room above for covers that lift on hover; the shelf clips them otherwise. */
 .info-recs .shelf {
-  margin: 0;
+  margin: -8px 0 0;
+  padding-top: 12px;
   padding-bottom: 4px;
 }
 

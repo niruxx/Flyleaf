@@ -312,7 +312,8 @@ html.has-bg .app-bar, html.has-bg .drawer, html.has-bg .bottom-nav, html.has-bg 
 .page .tile .t-sub { margin-top: 2px; font-size: 12.5px; line-height: 1.45; letter-spacing: 0; color: var(--md-on-surface-variant); }
 .page .tile .more { border-radius: var(--shape-sm); background: rgb(20 20 23 / .82); color: #f1ece4; box-shadow: none; }
 .page .grid { gap: 26px 20px; }
-.page .shelf { gap: 20px; padding-block: 2px 8px; }
+/* Shelves clip at their padding edge: leave room for the hover and focus outlines (up to 6px). */
+.page .shelf { gap: 20px; margin-top: -6px; padding-block: 8px; }
 .content-rating-badge, .language-badge { border-radius: var(--shape-xs); }
 @media (hover: hover) {
   .page .tile:hover .cover { transform: none; box-shadow: none; filter: none; }
