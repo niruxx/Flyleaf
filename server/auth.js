@@ -52,8 +52,14 @@ const PREF_DEFAULTS = {
   blurUnreadSummaries: false,
   promptOnDownload: true,
   disableAnimations: false,
+  // Interface: text size in percent, spacing ('comfortable' | 'compact') and hidden sidebar groups.
+  textScale: 100,
+  density: 'comfortable',
+  sidebarHidden: [],
   collapseRelationships: false,
   colorScape: true,
+  // Take each series page's accent colour from its artwork instead of the theme.
+  accentFromArt: false,
   dataSaver: false,
   blurMature: true,
   opdsEmbedProgress: true,

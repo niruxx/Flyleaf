@@ -120,6 +120,8 @@ const vendor = {
   '/vendor/foliate': nm('foliate-js'),
   '/vendor/symbols': nm('material-symbols'),
   '/vendor/roboto-flex': nm('@fontsource-variable/roboto-flex'),
+  '/vendor/inter': nm('@fontsource-variable/inter'),
+  '/vendor/lora': nm('@fontsource-variable/lora'),
   '/vendor/fonts/literata': nm('@fontsource/literata'),
   '/vendor/fonts/merriweather': nm('@fontsource/merriweather'),
   '/vendor/fonts/atkinson-hyperlegible': nm('@fontsource/atkinson-hyperlegible'),

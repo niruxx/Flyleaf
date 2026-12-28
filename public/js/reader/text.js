@@ -258,7 +258,10 @@ export class TextEngine {
     // Slide between pages; Book turns are drawn by turnBook(); None jumps.
     if (!(typeof document !== 'undefined' && document.documentElement?.classList?.contains('eink')) && (this.s.pageTurn === 'slide' || !this.s.pageTurn)) r.setAttribute('animated', '');
     else r.removeAttribute('animated');
-    if (this.s.columns === '2' || this.s.columns === 2) r.setAttribute('max-inline-size', `${parseInt(m.inline, 10) * 2}px`);
+    // Two pages: the renderer adds a column for each max-inline-size that fits, so ask for just over half
+    // the width. Narrow screens keep one column.
+    const room = this.shell.stage.clientWidth;
+    if (String(this.s.columns) === '2' && room >= 600) r.setAttribute('max-inline-size', `${Math.min(parseInt(m.inline, 10), Math.round(room * 0.55))}px`);
   }
 
   async applyStyles() {
@@ -421,6 +424,10 @@ export class TextEngine {
     this.speech?.stop();
     this.view.goToFraction(0.9999);
   }
+  stageResized() {
+    if (this.view?.renderer && String(this.s.columns) === '2') this.applyLayout();
+  }
+
   goTo(target) {
     this.speech?.stop();
     this.view.goTo(target).catch(() => {});
@@ -492,7 +499,8 @@ export class TextEngine {
     this.shell.setSubtitle(tocItem?.label?.trim() || '');
     const pct = `${(this.fraction * 100).toFixed(this.fraction < 0.1 ? 1 : 0)}%`;
     const loc = pageItem ? t('Page {label}', { label: pageItem.label }) : location ? t('Loc {value} of {total}', { value: location.current + 1, total: location.total }) : '';
-    this.shell.setPosition(pct, [loc, pct].filter(Boolean).join(' · '));
+    const count = location ? `${location.current + 1} / ${location.total}` : '';
+    this.shell.setPosition([count, pct].filter(Boolean).join(' · '), [loc, pct].filter(Boolean).join(' · '));
     this.shell.setSliderValue(Math.round(this.fraction * 1000));
     const atEnd = this.view.renderer.atEnd;
     this.tracker.update({ position: cfi, percent: atEnd ? 1 : this.fraction });
@@ -537,7 +545,10 @@ export class TextEngine {
       this.closeSelection();
       const x = frameOf().left + e.clientX;
       if (this.scrollMode()) this.shell.toggleChrome();
-      else this.shell.handleTap(x / innerWidth);
+      else {
+        const area = this.shell.stage.getBoundingClientRect();
+        this.shell.handleTap((x - area.left) / (area.width || innerWidth));
+      }
     });
     doc.addEventListener('keydown', (e) => {
       this.tracker.activity();

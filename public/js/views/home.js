@@ -3,9 +3,10 @@ import { homeLayout, sortHomeItems } from '../home-layout.js';
 import { customizeHome } from '../components/home-customize.js';
 import { prefs } from '../prefs.js';
 import { isAdmin, session, render, rememberView, currentRoute } from '../router.js';
-import { h, icon, skeleton, emptyState, stagger, pageHeader, cover, formatDuration, button } from '../ui.js';
+import { h, icon, iconButton, skeleton, emptyState, stagger, pageHeader, cover, formatDuration, button, snackbar, timeAgo } from '../ui.js';
 import { t, plural, currentLanguage } from '../i18n.js';
-import { seriesCard, resumeCard } from '../components/cards.js';
+import { seriesCard, resumeCard, readingPosition } from '../components/cards.js';
+import { bookActions } from '../components/actions.js';
 import { scanIndicator } from './scan.js';
 import { refreshShell } from '../shell.js';
 import { storageNotice } from '../components/library-storage.js';
@@ -40,37 +41,44 @@ export async function homeView(view, params, stale) {
   const current = data.continueReading[0];
   const progress = Math.round(Math.max(0, Math.min(1, Number(current?.progress?.percent) || 0)) * 100);
   const currentTitle = current?.series || current?.title;
-  const currentDetail = current && (current.series && current.label !== current.series ? current.label : current.author);
+  const showCovers = catalogPrefs(session.user).showCovers;
   const continueLink = current && h('a.btn.filled.state', { href: `#/read/${current.id}`, 'aria-label': t('Continue {title}', { title: currentTitle }) },
-    icon('play_arrow', 'filled'), t('Continue reading'));
-  const browseLink = h(`a.btn.${current ? 'tonal' : 'filled'}.state`, { href: '#/library' }, icon('local_library'), t('Browse library'));
+    icon('play_arrow'), t('Continue reading'));
+  const browseLink = !current && h('a.btn.filled.state', { href: '#/library' }, icon('local_library'), t('Browse library'));
+  const art = current && showCovers && !current.blur ? current.coverUrl : null;
   const spotlight = h('section.home-feature', { hidden: !layout.hero, class: current ? 'has-book' : '' },
-    current && h('div.home-feature-cover', cover(catalogPrefs(session.user).showCovers ? current : { ...current, coverUrl: null }, { showProgress: false, eager: true })),
+    art && h('div.home-feature-art', { 'aria-hidden': 'true', style: { '--art': `url("${art}")` } }),
+    current && h('a.home-feature-cover', { href: `#/read/${current.id}`, tabIndex: -1, 'aria-hidden': 'true' }, cover(showCovers ? current : { ...current, coverUrl: null }, { showProgress: false, eager: true })),
     h('div.home-feature-body',
-      current && h('div.home-feature-label', icon('auto_stories'), t('Currently reading')),
+      current && h('div.home-feature-label', t('Currently reading')),
       h('h2', current?.seriesId ? h('a', { href: `#/series/${current.seriesId}` }, currentTitle) : currentTitle || t('Your library')),
-      currentDetail && h('p', currentDetail),
+      current && h('p', readingPosition(current)),
       current && h('div.home-feature-progress',
         h('div.progress', { role: 'progressbar', 'aria-label': t('Reading progress'), 'aria-valuenow': progress, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('span', { style: { width: `${progress}%` } })),
-        h('span', t('{percent}% read', { percent: progress }))),
-      h('div.home-feature-actions', continueLink, browseLink)));
+        h('span', `${progress}%`)),
+      h('div.home-feature-actions', continueLink, browseLink, current?.seriesId && saveButton(current.seriesId, data.wantToRead),
+        current && moreMenu(current))));
+  const counts = data.counts || {};
+  const link = ([ic, title, href, count]) => h('a.home-link.state', { href }, icon(ic), h('span.label', title), count != null && h('span.count', count.toLocaleString(currentLanguage())));
   const shortcuts = h('nav.home-links', { 'aria-label': t('Reading shortcuts'), hidden: !layout.shortcuts },
-    [
-      ['bookmark_heart', t('Want to read'), '#/want-to-read'],
-      ['format_list_numbered', t('Reading lists'), '#/reading-lists'],
-      ['collections_bookmark', t('Collections'), '#/collections'],
+    h('h2', t('Your reading')),
+    h('div.home-link-group', [
+      ['bookmark', t('Want to read'), '#/want-to-read', counts.wantToRead],
+      ['format_list_bulleted', t('Reading lists'), '#/reading-lists', counts.readingLists],
+      ['grid_view', t('Collections'), '#/collections', counts.collections],
+    ].map(link)),
+    h('div.home-link-group', [
       ['bedtime', t('Fits tonight'), '#/tonight'],
       ['edit_note', t('Reading journal'), '#/journal'],
       ['insights', t('Reading stats'), '#/stats'],
-    ].map(([ic, title, href]) => h('a.home-link.state', { href }, icon(ic), h('span', title), icon('chevron_right'))));
-  page.append(
+    ].map(link)));
+  page.append(h('div.home-top', { class: [layout.hero && 'has-hero', layout.shortcuts && 'has-shortcuts'].filter(Boolean).join(' ') },
     h('header.home-heading', h('div',
-      h('p.home-today', new Date().toLocaleDateString(currentLanguage(), { weekday: 'long', month: 'long', day: 'numeric' })),
+      h('p.home-today', new Date().toLocaleDateString(currentLanguage(), { weekday: 'short', month: 'short', day: 'numeric' })),
       h('h1', t('{greeting}, {name}', { greeting: greet, name: session.user.displayName })),
       h('div.home-totals', plural(totalSeries, '{n} series', '{n} series'), h('span', { 'aria-hidden': 'true' }, '·'), plural(totalItems, '{n} book', '{n} books'), scan)),
-    button(t('Customize home'), { variant: 'outlined', icon: 'dashboard_customize', onclick: customizeHome })),
-    h('div.home-overview', { hidden: !layout.hero && !layout.shortcuts, class: layout.hero && layout.shortcuts ? 'has-shortcuts' : '' }, spotlight, shortcuts),
-  );
+    button(t('Customize'), { variant: 'outlined', icon: 'tune', title: t('Customize home'), onclick: customizeHome })),
+    spotlight, shortcuts));
   // Streak, this week, yearly goal: filled in when the stats arrive.
   const glance = h('section.glance', { hidden: true });
   if (!layout.hidden.includes('glance')) api.stats(7).then((s) => glance.isConnected && fillGlance(glance, s, data)).catch(() => {});
@@ -136,18 +144,15 @@ export async function homeView(view, params, stale) {
   }).catch(() => {});
 
   // New chapters of series you follow (last two weeks).
-  const updates = h('section.section.enter', { hidden: true });
+  const updates = h('section.section.updates.enter', { hidden: true });
   if (can(session.user, 'contentFinder') && !layout.hidden.includes('updates')) {
     api.followUpdates(30).then((list) => {
       const recent = list.filter((u) => Date.now() - u.foundAt < 14 * 86400_000);
       if (!recent.length || !updates.isConnected) return;
-      const STATUS = { new: t('Tap to download'), queued: t('Queued'), downloading: t('Downloading'), done: t('Downloaded'), downloaded: t('Downloaded'), failed: t('Download failed') };
+      const STATUS = { queued: t('Queued'), downloading: t('Downloading'), done: t('Downloaded'), downloaded: t('Downloaded'), failed: t('Download failed') };
       updates.append(
-        sectionHead(t('New chapters'), 'new_releases', `${recent.length}`, '#/finder/following'),
-        stagger(h('div.shelf', sorted(recent).map((u) => h('a.tile', { href: '#/finder/following', title: `${u.title} · ${u.file.label}` },
-          cover({ title: u.title, coverUrl: u.cover }, { showProgress: false }),
-          h('div.t-title', u.title),
-          h('div.t-sub', `${u.file.label} · ${STATUS[u.status] || u.status}`))))),
+        sectionHead(t('New chapters'), 'new_releases', null, '#/finder/following', t('View all')),
+        stagger(h('div.news-strip', sorted(recent).map((u) => newsItem(u, STATUS)))),
       );
       updates.hidden = false;
     }).catch(() => {});
@@ -172,7 +177,7 @@ export async function homeView(view, params, stale) {
   }).catch(() => {});
 
   const sections = {
-    continue: data.continueReading.length > 0 && h('section.section.enter', sectionHead(t('Continue reading'), 'play_circle', `${data.continueReading.length}`), stagger(h('div.continue', sorted(data.continueReading).map(resumeCard)))),
+    continue: data.continueReading.length > 0 && h('section.section.enter', sectionHead(t('Continue reading'), 'play_circle', null, '#/library', t('View library')), stagger(h('div.shelf.continue', sorted(data.continueReading).map((b) => resumeCard(b, { onChange: reload }))))),
     glance, updates, recommendations: recs, discover,
     want: shelf(t('Want to read'), 'bookmark_heart', data.wantToRead, '#/want-to-read'),
     shelves,
@@ -183,14 +188,77 @@ export async function homeView(view, params, stale) {
       h('section.section.enter', sectionHead(heading, 'shelves', `${list.length}`), stagger(h('div.lib-cards', sorted(list).map(libraryCard)))))),
     explore: exploreTiles(),
   };
-  page.append(...layout.order.filter(id => !layout.hidden.includes(id)).map(id => sections[id]).filter(Boolean));
+  const shown = layout.order.filter(id => !layout.hidden.includes(id) && sections[id]);
+  page.append(...shown.map(id => sections[id]));
+  // Side by side by default: the reading stats sit beside the “New chapters” heading.
+  if (shown.indexOf('updates') === shown.indexOf('glance') + 1 && shown.includes('glance')) {
+    const news = h('div.home-news');
+    glance.replaceWith(news);
+    news.append(glance, updates);
+  }
 }
 
 /** A section heading with an icon badge, an optional count and an optional “See all”. */
-function sectionHead(title, ic, count, href) {
+function sectionHead(title, ic, count, href, more = t('See all')) {
   return h('div.section-head',
     h('h2.with-icon', h('span.sec-icon', icon(ic)), title, count && h('span.sec-count', count)),
-    href && h('a.btn.text.state', { href }, t('See all'), icon('chevron_right')));
+    href && h('a.see-all', { href }, more, icon('arrow_forward')));
+}
+
+/** Save the featured series to Want to read, or take it off again. */
+function saveButton(seriesId, wanted) {
+  let on = wanted.some((s) => s.id === seriesId);
+  const btn = iconButton('bookmark', t('Want to read'), async () => {
+    btn.disabled = true;
+    try {
+      await api.setSeriesUser(seriesId, { wantToRead: !on });
+      on = !on;
+      draw();
+      snackbar(on ? t('Added to Want to read') : t('Removed from Want to read'));
+    } catch (e) {
+      snackbar(e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  }, 'outlined');
+  const draw = () => {
+    btn.setAttribute('aria-pressed', String(on));
+    btn.title = on ? t('Remove from Want to read') : t('Want to read');
+    btn.setAttribute('aria-label', btn.title);
+    btn.querySelector('.icon').classList.toggle('filled', on);
+  };
+  draw();
+  // The list above holds only the latest 20.
+  if (!on && wanted.length >= 20) api.series(seriesId).then((s) => { on = Boolean(s.wantToRead); draw(); }).catch(() => {});
+  return btn;
+}
+
+function moreMenu(book) {
+  const btn = iconButton('more_vert', t('More actions'), () => bookActions(btn, book, { onChange: () => render() }));
+  return btn;
+}
+
+/** One new chapter: thumbnail, title, when it turned up, and a download button while it waits. */
+function newsItem(u, STATUS) {
+  const waiting = u.status === 'new' || u.status === 'failed';
+  const sub = h('div.t-sub', [u.file.label, waiting && u.status !== 'failed' ? timeAgo(u.foundAt) : STATUS[u.status] || u.status].join(' · '));
+  const get = waiting && iconButton('download', t('Download {title}', { title: `${u.title} · ${u.file.label}` }), async () => {
+    get.disabled = true;
+    try {
+      await api.downloadUpdate(u.id);
+      sub.textContent = `${u.file.label} · ${t('Queued')}`;
+      get.remove();
+      import('../shell.js').then((m) => m.refreshDownloadsBadge());
+    } catch (e) {
+      get.disabled = false;
+      snackbar(e.message, { duration: 6000 });
+    }
+  });
+  return h('div.news-item',
+    h('a.news-link', { href: '#/finder/following', title: `${u.title} · ${u.file.label}` },
+      cover({ title: u.title, coverUrl: u.cover }, { showProgress: false }),
+      h('div.text', h('div.t-title', u.title), sub)),
+    get);
 }
 
 /** A stable hue (0–359) for a word, so each genre keeps its colour. */
@@ -250,10 +318,10 @@ function fillGlance(el, s, data) {
   const best = s.longestStreak?.days || 0;
   const todayMin = Math.floor(s.todaySeconds / 60);
   const tile = (ic, value, label, extra, href = '#/stats') =>
-    h('a.glance-tile.state', { href }, h('div.glance-top', h('span.f-icon', icon(ic)), extra), h('div.glance-value', value), h('div.glance-label', label));
+    h('a.glance-tile.state', { href }, icon(ic), h('div.glance-text', h('span.glance-value', value), ' ', h('span.glance-label', label)), extra);
   el.replaceChildren(
     tile('local_fire_department', plural(s.streak, '{n} day', '{n} days'), best > s.streak ? t('Reading streak · best {n}', { n: best }) : t('Reading streak'),
-      h('div.flames', Array.from({ length: Math.min(7, s.streak || 0) }, () => icon('local_fire_department', 'filled')))),
+      null),
     tile('schedule', formatDuration(week, { short: true }), t('This week'),
       h('div.spark', days.map((d) => h(`span${d.today ? '.today' : ''}`, { style: { height: `${d.sec ? Math.max(12, (d.sec / max) * 100) : 6}%` }, title: d.label })))),
     // A pages goal on its own shows pages; otherwise books.

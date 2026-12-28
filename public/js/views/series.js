@@ -43,23 +43,29 @@ export async function seriesView(view, params, stale) {
   const writers = s.people.filter((x) => /writer|author|story|creator/i.test(x.role));
   const creators = (writers.length ? writers : s.people).slice(0, 4);
 
+  const lone = s.count === 1;
   let readLabel = t('Start reading');
   let readIcon = 'play_arrow';
-  if (next?.progress && !next.progress.finished) readLabel = t('Continue {label}', { label: next.label });
+  if (next?.progress && !next.progress.finished) readLabel = lone ? t('Continue reading') : t('Continue {label}', { label: next.label });
   else if (started && s.readCount === s.count) {
     readLabel = t('Read again');
     readIcon = 'replay';
-  } else if (started && next) readLabel = t('Read {label}', { label: next.label });
+  } else if (started && next && !lone) readLabel = t('Read {label}', { label: next.label });
   else if (s.count > 1 && next) readLabel = t('Start {label}', { label: next.label });
 
-  const wantBtn = iconButton(s.wantToRead ? 'bookmark_heart' : 'bookmark_add', s.wantToRead ? t('Remove from Want to read') : t('Want to read'), async () => {
+  const wantBtn = iconButton('bookmark', s.wantToRead ? t('Remove from Want to read') : t('Want to read'), async () => {
     s.wantToRead = !s.wantToRead;
     await api.setSeriesUser(s.id, { wantToRead: s.wantToRead });
-    wantBtn.querySelector('.icon').textContent = s.wantToRead ? 'bookmark_heart' : 'bookmark_add';
-    wantBtn.classList.toggle('selected', s.wantToRead);
+    drawWant();
     snackbar(s.wantToRead ? t('Added to Want to read') : t('Removed from Want to read'));
-  }, 'tonal');
-  wantBtn.classList.toggle('selected', s.wantToRead);
+  }, 'outlined');
+  const drawWant = () => {
+    wantBtn.setAttribute('aria-pressed', String(Boolean(s.wantToRead)));
+    wantBtn.title = s.wantToRead ? t('Remove from Want to read') : t('Want to read');
+    wantBtn.setAttribute('aria-label', wantBtn.title);
+    wantBtn.querySelector('.icon').classList.toggle('filled', Boolean(s.wantToRead));
+  };
+  drawWant();
 
   // "Edit" button: admin metadata tools + download options (per spec).
   const editBtn = button(isAdmin() ? t('Edit') : t('Options'), { variant: 'outlined', icon: isAdmin() ? 'edit' : 'tune' });
@@ -95,14 +101,24 @@ export async function seriesView(view, params, stale) {
   const moreBtn = iconButton('more_vert', t('More'), () => seriesActions(moreBtn, { ...s, blur: s.userBlur }, { onChange: reload }));
 
   // ----- Status + user tags -----
+  async function setStatus(value) {
+    await api.setSeriesUser(s.id, { status: value });
+    s.userStatus = value;
+    drawStatus();
+  }
   const statusRow = h('div.chip-set', USER_STATUS.map((u) =>
-    h('button.chip.state', { type: 'button', 'aria-pressed': String(s.userStatus === u.value), onclick: async (e) => {
-      const nextStatus = s.userStatus === u.value ? null : u.value;
-      await api.setSeriesUser(s.id, { status: nextStatus });
-      s.userStatus = nextStatus;
-      for (const c of statusRow.children) c.setAttribute('aria-pressed', String(c === e.currentTarget && nextStatus !== null));
-    } }, icon(u.icon), u.label),
-  ));
+    h('button.chip.state', { type: 'button', dataset: { status: u.value }, onclick: () => setStatus(s.userStatus === u.value ? null : u.value) }, icon(u.icon), u.label)));
+  const statusBtn = h('button.btn.outlined.state.status-button', { type: 'button', 'aria-haspopup': 'menu', onclick: () => menu(statusBtn, [
+    ...USER_STATUS.map((u) => ({ label: u.label, icon: u.icon, checked: s.userStatus === u.value, onClick: () => setStatus(u.value) })),
+    s.userStatus && '-',
+    s.userStatus && { label: t('Clear status'), icon: 'close', onClick: () => setStatus(null) },
+  ], { label: t('Your status') }) });
+  function drawStatus() {
+    const now = USER_STATUS.find((u) => u.value === s.userStatus);
+    statusBtn.replaceChildren(icon(now?.icon || 'auto_stories'), now?.label || t('Set status'), icon('expand_more'));
+    for (const c of statusRow.children) c.setAttribute('aria-pressed', String(c.dataset.status === s.userStatus));
+  }
+  drawStatus();
   const tagSet = h('div.chip-set');
   const renderTags = () => {
     tagSet.replaceChildren(
@@ -188,13 +204,26 @@ export async function seriesView(view, params, stale) {
     s.collections.map((c) => [h('span', '·'), h('a', { href: `#/collection/${c.id}` }, c.name)]),
   );
 
+  const rating = s.externalRating;
+  const heroMeta = [
+    s.year && String(s.year),
+    s.language && languageName(s.language),
+    s.ageRating != null && s.ageRatingLabel,
+    rating?.average && `★ ${rating.average.toFixed(1)}`,
+    ...(s.genres || []).slice(0, 3),
+  ].filter(Boolean);
+  // Wide screens have room for the summary beside the cover; phones keep it under Details.
+  const wide = matchMedia('(min-width: 840px)').matches;
   const info = h('div.info',
     eyebrow,
     h('h1', s.name),
     s.localizedName && s.localizedName !== s.name && h('div.alt', s.localizedName),
     creators.length > 0 && h('div.creators', t('by '), creators.map((c, i) => [i ? ', ' : '', h('a', { href: `#/person/${encodeURIComponent(c.name)}` }, c.name)])),
-    s.links.length > 0 && h('div.chip-set', s.links.map((l) =>
-      h('a.chip.link-chip.state', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, icon(LINK_ICON[l.source] || 'open_in_new'), l.source))),
+    heroMeta.length > 0 && h('div.hero-meta', heroMeta.map((x) => h('span', x))),
+    statusBtn,
+    s.progress > 0 && h('div.series-progress',
+      h('div.progress', { role: 'progressbar', 'aria-label': t('Reading progress'), 'aria-valuenow': progress, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('span', { style: { width: `${progress}%` } })),
+      h('span.label-medium.muted', `${progress}%`)),
     h('div.actions',
       s.count > 0 && next && h('a.btn.filled.large.state', { href: `#/read/${next.id}`, onclick: async (e) => {
         if (readIcon === 'replay') {
@@ -202,21 +231,20 @@ export async function seriesView(view, params, stale) {
           await api.setSeriesFinished(s.id, false);
           navigate(`/read/${s.books[0].id}`);
         }
-      } }, icon(readIcon, 'filled'), readLabel),
+      } }, icon(readIcon), h('span', readLabel)),
       wantBtn,
       editBtn,
       moreBtn,
     ),
-    s.progress > 0 && h('div.series-progress',
-      h('div.progress', { role: 'progressbar', 'aria-label': t('Reading progress'), 'aria-valuenow': progress, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('span', { style: { width: `${progress}%` } })),
-      h('span.label-medium.muted', `${progress}%`)),
+    wide && summary,
   );
-  const detailTitle = h('h2', { tabindex: -1 }, t('Details'));
-  const seriesDetails = h('section.section.series-details', h('div.section-head', detailTitle),
+  const seriesDetails = h('section.series-details',
     h('div.series-detail-grid', h('div.series-detail-main',
-    summary && h('div.info-block', h('span.label', t('Summary')), summary),
+    !wide && summary && h('div.info-block', h('span.label', t('Summary')), summary),
     h('div.info-block', h('span.label', t('Your status')), statusRow),
     h('div.info-block', h('span.label', t('Your tags')), tagSet),
+    s.links.length > 0 && h('div.info-block', h('span.label', t('Links')), h('div.chip-set', s.links.map((l) =>
+      h('a.chip.link-chip.state', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, icon(LINK_ICON[l.source] || 'open_in_new'), l.source)))),
     s.genres.length > 0 && h('div.info-block', h('span.label', t('Genres')),
       h('div.chip-set', s.genres.map((g) => h('a.chip.genre-chip.state', { href: `#/genre/${encodeURIComponent(g)}` }, g)))),
     s.tags.length > 0 && h('div.info-block', h('span.label', t('Tags')),
@@ -228,8 +256,12 @@ export async function seriesView(view, params, stale) {
   );
 
   const scape = h('div.scape');
+  // The artwork again, blurred, behind the title. Same switch as the colour tint.
+  const backdrop = p.colorScape !== false && !p.einkMode && s.coverUrl && !s.blur
+    && h('div.series-backdrop', { 'aria-hidden': 'true', style: { '--art': `url("${s.coverUrl}")` } });
+  if (backdrop) page.append(backdrop);
   page.append(h('div.series-view', scape, h('section.series-hero.enter', h('div.cover-col', art), info)));
-  if (p.colorScape && !p.einkMode) applyColorScape(art, scape, page);
+  if (p.accentFromArt && !p.einkMode) applyColorScape(art, scape, page);
 
   // ----- New chapters (series downloaded with Content Finder) -----
   const following = can(session.user, 'contentFinder') && followPanel(s);
@@ -257,8 +289,9 @@ export async function seriesView(view, params, stale) {
   ].filter(([, list]) => list.length);
   const single = groups.length === 1;
   // Grid of covers, or a detailed list with format, pages, size and progress.
-  const remembered = rememberView(currentRoute(), () => ({ scroll: window.scrollY, layout, language: selectedLanguage }));
-  let layout = remembered?.layout || readVolLayout();
+  const remembered = rememberView(currentRoute(), () => ({ scroll: window.scrollY, layout, language: selectedLanguage, tab, reversed }));
+  let reversed = Boolean(remembered?.reversed);
+  let layout = remembered?.layout || readVolLayout(matchMedia('(max-width: 599px)').matches || s.books.some((b) => b.chapter != null) ? 'list' : 'grid');
   let selectedLanguage = remembered?.language || '';
   const availableLanguages = [...new Set(s.books.flatMap((b) => languageCodes(b.language)))];
   const languageFilter = h('select', { 'aria-label': t('Filter by language'), onchange: (e) => {
@@ -279,12 +312,13 @@ export async function seriesView(view, params, stale) {
     return protectSpoilers && protectedBooks.has(b.id) && !revealedBooks.has(b.id)
       ? spoilerGuard(b, s.books.indexOf(b), build, { list: asList, onReveal: () => revealedBooks.add(b.id) }) : build();
   };
+  const ordered = (list) => (reversed ? [...list].reverse() : list);
   const drawVolumes = () => volumes.replaceChildren(...groups.map(([label, list]) => [label, list.filter((b) => !selectedLanguage || (selectedLanguage === '?' ? !languageCodes(b.language).length : languageCodes(b.language).includes(selectedLanguage)))])
     .filter(([, list]) => list.length).map(([label, list]) =>
     h('div.vol-group', !single && h('h3.title-medium', { style: { margin: '0 0 12px' } }, label), gapNote(label, list),
       layout === 'list'
-        ? stagger(h('div.vol-list', list.map((b) => guardedVolume(b, true))))
-        : stagger(h('div.grid', list.map((b) => guardedVolume(b, false)))))));
+        ? stagger(h('div.vol-list', ordered(list).map((b) => guardedVolume(b, true))))
+        : stagger(h('div.grid', ordered(list).map((b) => guardedVolume(b, false)))))));
   drawVolumes();
   languageFilter.value = selectedLanguage;
   const layoutToggle = segmented([
@@ -296,21 +330,42 @@ export async function seriesView(view, params, stale) {
     drawVolumes();
   });
   layoutToggle.classList.add('compact');
-  const volumesTitle = h('h2', { tabindex: -1 }, single && groups[0][0] !== t('Other') ? `${groups[0][0]} (${s.books.length})` : t('In this series ({length})', { length: s.books.length }));
-  const jump = (label, target) => button(label, { variant: 'text', onclick: () => {
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: 'start' });
+  const orderBtn = button(t('Order'), { variant: 'outlined', icon: 'swap_vert', 'aria-pressed': String(reversed), title: t('Reverse the order'), onclick: () => {
+    reversed = !reversed;
+    orderBtn.setAttribute('aria-pressed', String(reversed));
+    drawVolumes();
   } });
-  page.append(
-    h('nav.series-jump', { 'aria-label': t('Series sections') }, jump(t('In this series'), volumesTitle), jump(t('Details'), detailTitle)),
-    h('section.section.series-volumes',
-      h('div.section-head', volumesTitle, layoutToggle),
-      h('div.toolbar', availableLanguages.length > 0 && languageFilter, h('label.check', toggleSwitch(protectSpoilers, value => { protectSpoilers = value; setPref('spoilerSafe', value); drawVolumes(); }, t('Protect future titles and covers')), t('Protect future titles and covers'))),
-      volumes,
-    ),
-    seriesDetails,
-    ...[following, related].filter(Boolean),
-  );
+  const volumesTitle = h('p.series-count', [plural(s.count, '{count} item', '{count} items', { count: s.count }), s.status && STATUS_LABEL[s.status]].filter(Boolean).join(' · '));
+  const reviews = h('section.section.reviews');
+  const panes = {
+    books: h('section.series-volumes', { id: 'series-books', role: 'tabpanel', 'aria-labelledby': 'tab-books' },
+      h('div.series-toolbar', volumesTitle, availableLanguages.length > 1 && languageFilter,
+        s.books.length > 1 && orderBtn, layoutToggle),
+      s.books.length > 1 && h('label.check.spoiler-toggle', toggleSwitch(protectSpoilers, value => { protectSpoilers = value; setPref('spoilerSafe', value); drawVolumes(); }, t('Protect future titles and covers')), t('Protect future titles and covers')),
+      volumes),
+    details: h('div', { id: 'series-details', role: 'tabpanel', 'aria-labelledby': 'tab-details' }, seriesDetails, reviews),
+  };
+  let tab = remembered?.tab || 'books';
+  const tabs = h('div.tabbar.series-tabs', { role: 'tablist', 'aria-label': t('Series sections') },
+    [['books', t('In this series')], ['details', t('Details')]].map(([id, label]) => h('button', {
+      type: 'button', role: 'tab', id: `tab-${id}`, 'aria-controls': `series-${id}`, dataset: { tab: id }, onclick: () => openTab(id),
+      onkeydown: (e) => {
+        if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+        e.preventDefault();
+        openTab(id === 'books' ? 'details' : 'books');
+        tabs.querySelector('[aria-selected="true"]').focus();
+      },
+    }, label)));
+  function openTab(id) {
+    tab = id;
+    for (const b of tabs.children) {
+      b.setAttribute('aria-selected', String(b.dataset.tab === id));
+      b.tabIndex = b.dataset.tab === id ? 0 : -1;
+    }
+    for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== id;
+  }
+  openTab(tab);
+  page.append(tabs, panes.books, panes.details, ...[following, related].filter(Boolean));
   if (remembered) requestAnimationFrame(() => {
     if (stale()) return;
     window.scrollTo(0, remembered.scroll);
@@ -319,8 +374,6 @@ export async function seriesView(view, params, stale) {
   });
 
   // ----- Ratings & reviews -----
-  const reviews = h('section.section.reviews');
-  page.append(reviews);
   api.reviews(s.id).then((r) => reviews.isConnected && renderReviews(reviews, s, r)).catch(() => {});
 
   // ----- More like this -----
@@ -448,11 +501,13 @@ function renderReviews(section, s, r) {
 const avatarFor = (u) => h('span.avatar', { style: { width: '32px', height: '32px', fontSize: '14px', flex: 'none', backgroundImage: u.avatarUrl ? `url("${u.avatarUrl}")` : null, backgroundSize: 'cover' } }, u.avatarUrl ? '' : (u.displayName || '?')[0].toUpperCase());
 
 const VOL_LAYOUT = 'flyleaf.volumeLayout';
-function readVolLayout() {
+/** The layout you last chose, or `fallback` (a list for chapters and phones) until you choose. */
+function readVolLayout(fallback) {
   try {
-    return localStorage.getItem(VOL_LAYOUT) === 'list' ? 'list' : 'grid';
+    const saved = localStorage.getItem(VOL_LAYOUT);
+    return saved === 'list' || saved === 'grid' ? saved : fallback;
   } catch {
-    return 'grid';
+    return fallback;
   }
 }
 function saveVolLayout(v) {
@@ -482,6 +537,11 @@ function volumeRow(b, s, onChange) {
     e.stopPropagation();
     bookActions(more, b, { series: s, onChange });
   });
+  const get = canDownload() && iconButton('download', t('Download {title}', { title: b.label }), (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    download(`/api/books/${b.id}/download`, b.label, b.size);
+  });
   return h('a.vol-row.state', { href: `#/read/${b.id}` },
     cover({ ...b, title: b.label }, { showProgress: false }),
     h('div.vol-text',
@@ -495,6 +555,7 @@ function volumeRow(b, s, onChange) {
             : h('span.label-small.muted', t('Not started'))),
     ),
     info,
+    get,
     more,
   );
 }

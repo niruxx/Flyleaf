@@ -8,6 +8,8 @@ const app = express();
 const root = path.resolve(__dirname, '..');
 app.get('/', (req, res) => res.type('html').send(fs.readFileSync(path.join(root, 'public/index.html'), 'utf8').replace('<script type="module" src="/js/main.js"></script>', '')));
 app.use('/vendor/roboto-flex', express.static(path.join(root, 'node_modules/@fontsource-variable/roboto-flex')));
+app.use('/vendor/inter', express.static(path.join(root, 'node_modules/@fontsource-variable/inter')));
+app.use('/vendor/lora', express.static(path.join(root, 'node_modules/@fontsource-variable/lora')));
 app.use('/vendor/symbols', express.static(path.join(root, 'node_modules/material-symbols')));
 app.use(express.static(path.join(root, 'public')));
 const server = app.listen(0, '127.0.0.1', async () => {
@@ -49,10 +51,14 @@ const server = app.listen(0, '127.0.0.1', async () => {
     for (const width of [320, 360, 384, 412, 599, 600, 768, 1024, 1440]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: 1, mobile: true });
       const result = await evaluate(`(() => {
+        // Phones show the field over the header after tapping the search button.
+        document.querySelector('.app-search').classList.remove('expanded');
+        const overlay = getComputedStyle(document.querySelector('.search-bar')).display === 'none' || document.querySelector('.app-search').offsetWidth < 60;
+        document.querySelector('.app-search').classList.toggle('expanded', overlay);
         const rect = s => document.querySelector(s).getBoundingClientRect();
         const search = rect('.app-search'), start = rect('.start'), end = rect('.end'), bar = rect('.app-bar'), input = rect('.search-bar input');
         const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-        return { overlap: overlap(search, start) || overlap(search, end), fits: search.left >= 0 && search.right <= innerWidth && search.bottom <= bar.bottom, input: input.width };
+        return { overlap: !overlay && (overlap(search, start) || overlap(search, end)), fits: search.left >= 0 && search.right <= innerWidth && search.bottom <= bar.bottom, input: input.width };
       })()`);
       assert.equal(result.overlap, false, `overlap at ${width}px`);
       assert.equal(result.fits, true, `search outside header at ${width}px`);

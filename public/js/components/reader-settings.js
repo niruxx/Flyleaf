@@ -22,6 +22,35 @@ export const TEXT_THEMES = {
 function section(title, ...content) {
   return h('div.sheet-section', h('h3', title), ...content);
 }
+/** A segmented choice drawn as tiles: a boxed icon with its name below. */
+function tiles(options, value, onChange) {
+  const el = segmented(options, value, onChange);
+  el.classList.add('tiles');
+  return el;
+}
+/** Two by two, for choices with long names. */
+function wrapped(options, value, onChange) {
+  const el = segmented(options, value, onChange);
+  el.classList.add('wrap');
+  return el;
+}
+/** − value + , for text size; the number can also be typed. */
+function stepper(label, min, max, step, value, onCommit) {
+  const input = h('input', { type: 'number', inputmode: 'numeric', min, max, step, value, 'aria-label': label });
+  const commit = (v) => {
+    v = Math.max(min, Math.min(max, Math.round((Number(v) || 100) / step) * step));
+    input.value = v;
+    less.disabled = v <= min;
+    more.disabled = v >= max;
+    if (v !== value) onCommit((value = v));
+  };
+  const less = h('button.state', { type: 'button', 'aria-label': t('Smaller text'), onclick: () => commit(value - step) }, icon('remove'));
+  const more = h('button.state', { type: 'button', 'aria-label': t('Larger text'), onclick: () => commit(value + step) }, icon('add'));
+  input.addEventListener('change', () => commit(input.value));
+  less.disabled = value <= min;
+  more.disabled = value >= max;
+  return h('div.stepper', less, h('label', input, h('span', '%')), more);
+}
 function toggle(label, sub, value, onChange) {
   return h('div.toggle-row', h('div', h('div.body-large', label), sub && h('div.s', sub)), toggleSwitch(value, onChange, label));
 }
@@ -41,21 +70,6 @@ export function readerSettingsForm(settings, onChange, { show = 'all', fonts = [
   const text = show === 'text' || show === 'all';
   const out = h('div');
 
-  // How pages look and turn – for every kind of book.
-  out.append(
-    section(t('Look'), h('p.body-small.muted', { style: { margin: '-4px 0 8px' } }, t('Book: white paper with page edges and a spine, like a printed book. E-ink: a calm grey screen like an e-reader.')),
-      segmented([
-        { value: 'plain', label: t('Plain'), icon: 'crop_square' },
-        { value: 'book', label: t('Book'), icon: 'auto_stories' },
-        { value: 'eink', label: t('E-ink'), icon: 'tablet' },
-      ], settings.look || 'plain', set('look'))),
-    section(t('Page turn'), segmented([
-      { value: 'slide', label: t('Slide'), icon: 'swipe_left' },
-      { value: 'book', label: t('Book'), icon: 'menu_book' },
-      { value: 'none', label: t('None'), icon: 'block' },
-    ], settings.pageTurn || 'slide', set('pageTurn'))),
-  );
-
   if (pages) {
     if (show === 'all') out.append(h('div.sub-head', { style: { margin: '8px 24px 0' } }, t('Manga, comics & PDF')));
     const custom = h('input', { type: 'color', value: settings.background, 'aria-label': t('Custom background colour'), oninput: (e) => {
@@ -71,24 +85,31 @@ export function readerSettingsForm(settings, onChange, { show = 'all', fonts = [
       custom,
     );
     out.append(
-      section(t('Layout mode'), segmented([
+      section(t('Reading direction'), tiles([
+        { value: 'auto', label: t('Auto'), icon: 'auto_mode', title: t('Right-to-left for manga libraries') },
+        { value: 'ltr', label: t('Left to right'), icon: 'arrow_forward' },
+        { value: 'rtl', label: t('Right to left'), icon: 'arrow_back' },
+      ], settings.direction, set('direction'))),
+      section(t('Layout'), tiles([
         { value: 'single', label: t('Single'), icon: 'crop_portrait' },
         { value: 'double', label: t('Double'), icon: 'menu_book' },
-        { value: 'webtoon', label: t('Webtoon'), icon: 'view_day' },
+        { value: 'webtoon', label: t('Vertical scroll'), icon: 'view_day' },
       ], settings.layout, set('layout'))),
-      section(t('Reading direction'), segmented([
-        { value: 'auto', label: t('Auto'), icon: 'auto_mode', title: t('Right-to-left for manga libraries') },
-        { value: 'ltr', label: t('Left → right'), icon: 'arrow_forward' },
-        { value: 'rtl', label: t('Right → left'), icon: 'arrow_back' },
-      ], settings.direction, set('direction'))),
-      section(t('Scaling'), segmented([
-        { value: 'screen', label: t('Fit screen'), icon: 'fit_screen' },
+      section(t('Fit'), tiles([
+        { value: 'screen', label: t('Screen'), icon: 'fit_screen' },
         { value: 'width', label: t('Width'), icon: 'width' },
         { value: 'height', label: t('Height'), icon: 'height' },
         { value: 'original', label: t('Original'), icon: 'zoom_in' },
       ], settings.scaling, set('scaling'))),
+      settings.layout === 'webtoon' || show === 'all'
+        ? section(t('Page gap'), h('div.row', rangeInput(0, 40, 2, settings.webtoonGap, set('webtoonGap'), (v) => `${v} px`)))
+        : '',
+      settings.layout === 'webtoon' || show === 'all'
+        ? section(t('Auto-scroll speed'), h('p.body-small.muted', { style: { margin: '-4px 0 8px' } }, t('Start it with the play button in the reader menu or P. Touching the screen pauses it while your finger is down.')),
+          h('div.row', icon('slow_motion_video'), rangeInput(1, 10, 1, Number(settings.autoScrollSpeed) || 3, set('autoScrollSpeed'), (v) => String(v)), icon('speed')))
+        : '',
       section(t('Page splitting'), h('p.body-small.muted', { style: { margin: '-4px 0 8px' } }, t('How wide double-page scans are shown in single-page mode.')),
-        segmented([
+        wrapped([
           { value: 'none', label: t('Off') },
           { value: 'split', label: t('Split') },
           { value: 'split-reverse', label: t('Split reversed') },
@@ -107,67 +128,68 @@ export function readerSettingsForm(settings, onChange, { show = 'all', fonts = [
         toggle(t('Greyscale'), t('Black and white – handy for colour-tinted scans'), Boolean(settings.filterGreyscale), set('filterGreyscale')),
         toggle(t('Invert (night mode)'), t('Light text on dark pages; colours keep their hue'), Boolean(settings.filterInvert), set('filterInvert'))),
       section(t('Background colour'), bgRow),
-      settings.layout === 'webtoon' || show === 'all'
-        ? section(t('Webtoon page gap'), h('div.row', rangeInput(0, 40, 2, settings.webtoonGap, set('webtoonGap'), (v) => `${v}px`)))
-        : '',
-      settings.layout === 'webtoon' || show === 'all'
-        ? section(t('Auto-scroll speed'), h('p.body-small.muted', { style: { margin: '-4px 0 8px' } }, t('Start it with the play button in the reader menu or P. Touching the screen pauses it while your finger is down.')),
-          h('div.row', icon('slow_motion_video'), rangeInput(1, 10, 1, Number(settings.autoScrollSpeed) || 3, set('autoScrollSpeed'), (v) => String(v)), icon('speed')))
-        : '',
     );
   }
 
   if (text) {
     if (show === 'all') out.append(h('div.sub-head', { style: { margin: '16px 24px 0' } }, t('Ebooks')));
-    const themeRow = h('div.swatches', { style: { justifyContent: 'space-between' } },
-      [['auto', t('Auto')], ...Object.entries(TEXT_THEMES).map(([k, v]) => [k, v.label])].map(([key, label]) => {
-        const localT = TEXT_THEMES[key];
-        return h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' } },
-          h('button.swatch', {
-            type: 'button',
-            'aria-label': label,
-            'aria-pressed': String(settings.textTheme === key),
-            style: { background: localT ? localT.bg : 'linear-gradient(135deg, #fbfaf7 50%, #1b1c20 50%)', color: localT ? localT.fg : '#888', boxShadow: 'inset 0 0 0 1px rgb(127 127 127 / 0.5)', fontWeight: '600' },
-            onclick: (e) => {
-              for (const b of themeRow.querySelectorAll('.swatch')) b.setAttribute('aria-pressed', String(b === e.currentTarget));
-              set('textTheme')(key);
-            },
-          }, 'Aa'),
-          h('span.label-small', label));
-      }),
-    );
+    const themeRow = tiles([{ value: 'auto', label: t('Auto') }, ...Object.entries(TEXT_THEMES).map(([value, v]) => ({ value, label: v.label }))], settings.textTheme, set('textTheme'));
+    themeRow.classList.add('theme-tiles');
+    for (const b of themeRow.children) {
+      const theme = TEXT_THEMES[b.dataset.value];
+      b.prepend(h('span.icon.theme-sample', { 'aria-hidden': 'true', style: { background: theme ? theme.bg : `linear-gradient(135deg, ${TEXT_THEMES.light.bg} 50%, ${TEXT_THEMES.dark.bg} 50%)`, color: theme ? theme.fg : '#8a8580' } }, 'Aa'));
+    }
+    // Pages or scrolling, and how many columns, in one choice; the two settings stay separate underneath.
+    const pageMode = settings.flow === 'scrolled' ? 'scrolled' : String(settings.columns);
+    const setPageMode = (v) => {
+      const flow = v === 'scrolled' ? 'scrolled' : 'paginated';
+      if (v !== 'scrolled' && String(settings.columns) !== v) set('columns')(v);
+      if (settings.flow !== flow) set('flow')(flow);
+    };
     const fontOptions = (fonts.length ? fonts : [{ id: 'publisher', name: 'Publisher default' }]).map((f) => ({ value: f.id, label: f.name }));
     const fontField = field(t('Font family'), { value: settings.fontFamily, options: fontOptions });
     fontField.input.addEventListener('change', () => set('fontFamily')(fontField.input.value));
     out.append(
       section(t('Theme'), themeRow),
       section(t('Font'), fontField),
-      section(t('Text size'), h('div.row', icon('text_decrease'), rangeInput(70, 220, 5, settings.fontSize, set('fontSize'), (v) => `${v}%`), icon('text_increase'))),
-      section(t('Line spacing'), segmented([
+      h('div.sheet-section.inline', h('h3', t('Text size')), stepper(t('Text size'), 70, 220, 5, Number(settings.fontSize) || 100, set('fontSize'))),
+      section(t('Line spacing'), tiles([
         { value: 1.3, label: t('Tight'), icon: 'density_small' },
         { value: 1.5, label: t('Normal'), icon: 'density_medium' },
         { value: 1.8, label: t('Loose'), icon: 'density_large' },
       ], settings.lineHeight, set('lineHeight'))),
-      section(t('Margins'), segmented([
-        { value: 'narrow', label: t('Narrow') },
-        { value: 'normal', label: t('Normal') },
-        { value: 'wide', label: t('Wide') },
+      section(t('Margins'), tiles([
+        { value: 'narrow', label: t('Narrow'), icon: 'width_full' },
+        { value: 'normal', label: t('Normal'), icon: 'width_wide' },
+        { value: 'wide', label: t('Wide'), icon: 'width_normal' },
       ], settings.margin, set('margin'))),
-      section(t('Layout'), segmented([
-        { value: 'paginated', label: t('Pages'), icon: 'auto_stories' },
-        { value: 'scrolled', label: t('Scroll'), icon: 'swap_vert' },
-      ], settings.flow, set('flow'))),
-      section(t('Columns'), segmented([
-        { value: 'auto', label: t('Auto') },
-        { value: '1', label: t('One') },
-        { value: '2', label: t('Two') },
-      ], String(settings.columns), set('columns'))),
+      section(t('Page mode'), tiles([
+        { value: 'auto', label: t('Auto'), icon: 'auto_mode' },
+        { value: '1', label: t('Single'), icon: 'crop_portrait' },
+        { value: '2', label: t('Two pages'), icon: 'menu_book' },
+        { value: 'scrolled', label: t('Scroll'), icon: 'view_day' },
+      ], pageMode, setPageMode)),
       h('div.sheet-section',
         toggle(t('Justify text'), null, settings.justify, set('justify')),
         toggle(t('Hyphenation'), null, settings.hyphenate, set('hyphenate')),
       ),
     );
   }
+
+  // How pages look and turn – for every kind of book.
+  out.append(
+    section(t('Look'), h('p.body-small.muted', { style: { margin: '-4px 0 8px' } }, t('Book: white paper with page edges and a spine, like a printed book. E-ink: a calm grey screen like an e-reader.')),
+      tiles([
+        { value: 'plain', label: t('Plain'), icon: 'crop_square' },
+        { value: 'book', label: t('Book'), icon: 'auto_stories' },
+        { value: 'eink', label: t('E-ink'), icon: 'tablet' },
+      ], settings.look || 'plain', set('look'))),
+    section(t('Page turn'), tiles([
+      { value: 'slide', label: t('Slide'), icon: 'swipe_left' },
+      { value: 'book', label: t('Book'), icon: 'menu_book' },
+      { value: 'none', label: t('None'), icon: 'block' },
+    ], settings.pageTurn || 'slide', set('pageTurn'))),
+  );
 
   out.append(
     h('div.sheet-section', h('h3', t('Behaviour')),

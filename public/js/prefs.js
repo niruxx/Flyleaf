@@ -8,10 +8,16 @@ import { applyCatalogPrefs } from './catalog-prefs.js';
 
 export const prefs = () => session.user?.prefs || {};
 
+/** Interface size in percent (Settings → Accessibility). */
+export const interfaceScale = () => ([90, 100, 112, 125].includes(prefs().textScale) ? prefs().textScale : 100);
+
 /** Apply everything visual from the signed-in user's prefs. */
 export function applyUserPrefs() {
   const p = prefs();
   applyCatalogPrefs(session.user);
+  const root = document.documentElement;
+  root.style.setProperty('--ui-scale', String(interfaceScale() / 100));
+  root.dataset.density = p.density === 'compact' ? 'compact' : 'comfortable';
   applyTheme({ ...DEFAULT_THEME,
     ...(p.theme || {}), noMotion: Boolean(p.disableAnimations), eink: Boolean(p.einkMode) });
   applyBackground(p.einkMode ? null : p.background, session.user?.backgroundUrl);
@@ -35,7 +41,7 @@ export function setPref(key, value) {
     pending = {};
     if (session.user === user) api.savePrefs(body).catch(() => {});
   }, 400);
-  if (key === 'disableAnimations' || key === 'einkMode') applyUserPrefs();
+  if (key === 'disableAnimations' || key === 'einkMode' || key === 'textScale' || key === 'density') applyUserPrefs();
   if (key === 'background') applyBackground(prefs().einkMode ? null : value, session.user?.backgroundUrl);
 }
 

@@ -144,6 +144,7 @@
 .reader .stage {
   position: absolute;
   inset: 0;
+  container-type: size; /* pages size themselves to the stage (cqw/cqh), not the window */
 }
 
 .reader.parallel-reading {
@@ -257,14 +258,14 @@
 .reader .page-highlight.preview { border: 1px solid #a86b00; }
 .reader.fit-screen .paged img,
 .reader.fit-screen .paged canvas {
-  max-height: 100dvh;
-  max-width: 100vw;
+  max-height: 100cqh;
+  max-width: 100cqw;
   width: auto;
   height: auto;
 }
 .reader.fit-screen.double .paged img,
 .reader.fit-screen.double .paged canvas {
-  max-width: 50vw;
+  max-width: 50cqw;
 }
 .reader.fit-width .paged .spread,
 .reader.fit-height .paged .spread {
@@ -272,19 +273,19 @@
 }
 .reader.fit-width .paged img,
 .reader.fit-width .paged canvas {
-  width: 100vw;
+  width: 100cqw;
   height: auto;
 }
 .reader.fit-width.double .paged img,
 .reader.fit-width.double .paged canvas {
-  width: 50vw;
+  width: 50cqw;
 }
 .reader.fit-height .paged .spread {
   margin: auto;
 }
 .reader.fit-height .paged img,
 .reader.fit-height .paged canvas {
-  height: 100dvh;
+  height: 100cqh;
   width: auto;
 }
 .reader.fit-original .paged img,
@@ -625,8 +626,8 @@
 /* "Fit" page splitting: wide spreads always fit the screen. */
 .reader .paged .spread.fit-wide img,
 .reader .paged .spread.fit-wide canvas {
-  max-width: 100vw !important;
-  max-height: 100dvh !important;
+  max-width: 100cqw !important;
+  max-height: 100cqh !important;
   width: auto !important;
   height: auto !important;
 }
@@ -634,12 +635,12 @@
 /* Double pages: a page shown on its own (the cover, or a wide two-page scan) may use the full width. */
 .reader.fit-screen.double .paged .spread.solo img,
 .reader.fit-screen.double .paged .spread.solo canvas {
-  max-width: 100vw;
+  max-width: 100cqw;
 }
 .reader.fit-width.double .paged .spread.solo img,
 .reader.fit-width.double .paged .spread.solo canvas {
   width: auto;
-  max-width: 100vw;
+  max-width: 100cqw;
 }
 
 /* Auto-scroll controls (webtoon mode) */

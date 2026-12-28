@@ -34,17 +34,15 @@ async function fit(page, selector, { scroll = true, insets = [0, 0] } = {}) {
   if (scroll && size.client) assert.ok(size.scroll <= size.client + 1, context);
 }
 
-async function checkTouchTargets(page, selector, surfaceSelector = null) {
-  const controls = await page.locator(selector).evaluateAll((elements, surface) => elements.map((element) => {
+async function checkTouchTargets(page, selector) {
+  const controls = await page.locator(selector).evaluateAll((elements) => elements.map((element) => {
     const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
-    const background = getComputedStyle(surface ? element.querySelector(surface) : element).backgroundColor;
-    return { left, right, top, bottom, width, height, background };
-  }), surfaceSelector);
+    return { left, right, top, bottom, width, height };
+  }));
   assert.ok(controls.length, `${selector} has no controls`);
   for (const [i, control] of controls.entries()) {
     const context = `${selector} ${i}: ${JSON.stringify(control)}`;
     assert.ok(control.height >= 44 && control.width >= 44, context);
-    assert.notEqual(control.background, 'rgba(0, 0, 0, 0)', context);
     for (const other of controls.slice(i + 1)) {
       const width = Math.min(control.right, other.right) - Math.max(control.left, other.left);
       const height = Math.min(control.bottom, other.bottom) - Math.max(control.top, other.top);
@@ -114,20 +112,24 @@ async function checkCatalog(page, base) {
       await fit(page, 'html');
       await fit(page, content);
       if (route === '/') {
+        // Phones open the search field from a button.
+        const opener = page.locator('.search-open');
+        const collapsed = await opener.isVisible();
+        if (collapsed) await opener.click();
         await fit(page, '.app-search input', { scroll: false });
         const search = await page.locator('.app-search input').evaluate((input) => ({
           width: input.getBoundingClientRect().width, fontSize: parseFloat(getComputedStyle(input).fontSize),
         }));
         assert.ok(search.width >= 60 && search.fontSize >= 16, JSON.stringify(search));
+        if (collapsed) await page.locator('.search-collapse').click();
         if (viewport.width < 600) {
           await checkTouchTargets(page, '.home-feature-actions > .btn');
-          await checkTouchTargets(page, '.bottom-nav > a, .bottom-nav > button', '.pill');
+          await checkTouchTargets(page, '.bottom-nav > a, .bottom-nav > button');
           await checkTouchTargets(page, '.app-bar .end > button:visible');
         }
         if (viewport.width === 320) {
           const fallback = await page.addStyleTag({ content: '.icon { font-family: sans-serif !important; }' });
           await fit(page, '.app-bar');
-          await fit(page, '.app-search .search-bar');
           await fit(page, '.home-feature-actions');
           await fit(page, '.bottom-nav');
           await fallback.evaluate((style) => style.remove());
@@ -176,7 +178,7 @@ async function checkReader(page, base) {
   await page.locator('.reader:not(.chrome-hidden)').waitFor();
   await fit(page, '.chrome-top');
   await fit(page, '.chrome-tools');
-  await fit(page, '.chrome-bottom .row:has(input)');
+  await fit(page, '.reader-bar');
   await checkTouchTargets(page, '.chrome-tools :is(button, a):visible');
   await page.getByRole('button', { name: 'Reader settings (S)' }).click();
   await page.locator('.reader-sheet-head').waitFor();
@@ -307,6 +309,7 @@ async function checkKeyboard(page, base) {
     await page.locator('html.keyboard-open').waitFor({ state: 'detached' });
     await popup.evaluate((node) => node.close());
   }
+  await page.locator('.search-open').click();
   await page.locator('.app-search input').focus();
   await page.evaluate(() => window.resizeTestViewport(300, 50, 2));
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

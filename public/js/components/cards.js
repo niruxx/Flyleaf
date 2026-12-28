@@ -58,31 +58,29 @@ export function volumeCard(b, { series, onChange } = {}) {
   return el;
 }
 
-export function resumeCard(book) {
+/** Where you are in a book, in a few words: the page for comics and PDFs, the unit for series. */
+export function readingPosition(book) {
   const p = book.progress;
-  const pct = Math.round((p?.percent || 0) * 100);
-  const where = book.engine === 'pages' && book.pageCount && p?.page != null ? t('Page {value} of {pageCount}', { value: p.page + 1, pageCount: book.pageCount }) : `${pct}%`;
-  // The cover, blurred, tints the card behind the text.
-  const item = artwork(book);
-  return h('a.resume-card', { href: `#/series/${book.seriesId}`, style: item.coverUrl && !book.blur ? { '--art': `url("${item.coverUrl}")` } : null },
-    cover({ ...item, title: book.label }, { showProgress: false }),
-    h('div.info',
-      h('div.t', book.series || book.title),
-      h('div.s', book.series && book.label !== book.series ? book.label : book.author || ''),
-      h('div.s', `${where} · ${timeAgo(p?.updatedAt)}`),
-      h('div.grow'),
-      h('div.row',
-        h('div.progress', h('span', { style: { width: `${pct}%` } })),
-        h('button.icon-btn.filled.state', {
-          type: 'button',
-          title: t('Resume'),
-          'aria-label': t('Resume {title}', { title: book.title }),
-          onclick: (e) => {
-            e.preventDefault();
-            location.hash = `#/read/${book.id}`;
-          },
-        }, icon('play_arrow', 'filled')),
-      ),
-    ),
+  const unit = book.series && book.label !== book.series && book.label !== book.title ? book.label : null;
+  const page = book.engine === 'pages' && book.pageCount && p?.page != null
+    ? t('Page {value} of {pageCount}', { value: p.page + 1, pageCount: book.pageCount }) : null;
+  return unit || page || book.author || '';
+}
+
+/** A cover on the “Continue reading” shelf. The cover resumes; the title opens the series. */
+export function resumeCard(book, { onChange } = {}) {
+  const pct = Math.round((book.progress?.percent || 0) * 100);
+  const title = book.series || book.title;
+  const el = h('article.tile.resume-tile', { title: `${title} · ${timeAgo(book.progress?.updatedAt)}` },
+    h('a.resume-cover', { href: `#/read/${book.id}`, 'aria-label': t('Resume {title}', { title }) },
+      cover({ ...artwork(book), title }, { showProgress: false }),
+      h('span.resume-play', icon('play_arrow', 'filled'))),
+    moreButton((btn) => bookActions(btn, book, { onChange })),
+    h('a.t-title', { href: book.seriesId ? `#/series/${book.seriesId}` : `#/read/${book.id}` }, title),
+    h('div.t-sub', readingPosition(book)),
+    h('div.resume-progress', { role: 'progressbar', 'aria-label': t('Reading progress'), 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 },
+      h('div.progress', h('span', { style: { width: `${pct}%` } })), h('span', `${pct}%`)),
   );
+  onContext(el, (at) => bookActions(el, book, { onChange, at }));
+  return el;
 }

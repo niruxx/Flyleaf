@@ -21,7 +21,7 @@ export async function tonightView(view, params, stale) {
       const data = await api.tonight({ minutes: minutes.input.value, kind: kind.input.value, speed: speed.input.value });
       if (stale() || token !== run) return;
       const reason = { personal: t('Based on your reading pace'), typical: t('Based on a typical reading pace'), duration: t('Based on audiobook duration and listening speed') };
-      results.replaceChildren(
+      results.replaceChildren(...[
         h('p.muted', t('Estimates include only the next unread item in each series. Reading pace varies; these are guides, not deadlines.')),
         data.items.length ? h('div.tonight-grid', data.items.map(({ book, seconds, basis }) => h('article.tonight-card',
           h('a.tonight-art', { href: `#/series/${book.seriesId}` }, cover(book, { showProgress: false })),
@@ -32,7 +32,7 @@ export async function tonightView(view, params, stale) {
           : emptyState('bedtime', t('Nothing fits this time yet'), t('Try a longer session or another format. Books need indexed text, page counts, or a known audio duration to be estimated.')),
         data.unknown > 0 && h('p.body-small.muted', t('{n} next reads have no reliable length yet and were left out.', { n: data.unknown })),
         data.total > data.items.length && h('p.body-small.muted', t('Showing {n} of {total} matching reads.', { n: data.items.length, total: data.total })),
-      );
+      ].filter(Boolean));
     } catch (e) { if (!stale() && token === run) results.replaceChildren(emptyState('cloud_off', t('Couldn’t find a read'), e.message, button(t('Try again'), { onclick: load }))); }
   }
   await load();

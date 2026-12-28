@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { session, navigate } from '../router.js';
-import { h, icon, field, button, formError } from '../ui.js';
+import { leafLogo, h, icon, field, button, formError } from '../ui.js';
 import { afterSignIn } from '../shell.js';
 import { onboardFrame, STEPS } from './welcome.js';
 import { t } from '../i18n.js';
@@ -39,7 +39,7 @@ function backdrop() {
 /** Left-hand showcase on wide screens; a compact strip above the card on phones. */
 function showcase({ eyebrow, title, text, points = FEATURES() }) {
   return h('aside.auth-showcase',
-    h('div.auth-brand', h('span.logo', icon('auto_stories', 'filled')), h('span.title-large', 'Flyleaf')),
+    h('div.auth-brand', h('span.logo', leafLogo()), h('span.title-large', 'Flyleaf')),
     h('div.auth-eyebrow.label-large', eyebrow),
     h('h1.auth-headline', title),
     h('p.body-large.auth-lead', text),

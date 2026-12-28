@@ -1,9 +1,9 @@
 // Reader shell: chrome, settings sheet, contents/annotations, bookmarks, key binds.
 // Engines: pages.js (manga, comics, PDF) and text.js (EPUB, MOBI/AZW3, FB2, TXT).
 
-import { api, can, downloadUrl } from '../api.js';
+import { api, can, downloadUrl, pageUrl } from '../api.js';
 import { onLeave, navigate, readerReturnPath, session } from '../router.js';
-import { h, icon, iconButton, button, sheet, syncThemeColor, snackbar, segmented, emptyState, toggleSwitch } from '../ui.js';
+import { h, icon, iconButton, button, sheet, syncThemeColor, snackbar, segmented, emptyState, toggleSwitch, menu } from '../ui.js';
 import { displaySettings } from '../reading-display.js';
 import { Tracker } from './tracker.js';
 import { openParallelPane } from './parallel.js';
@@ -89,15 +89,23 @@ function createShell(data, tracker) {
   let overridden = data.overridden;
   let parallel = null;
   let parallelPosition = null;
-  let chromeObserver;
+  let panel = null;
+  const wide = matchMedia('(min-width: 1000px) and (min-height: 480px)');
   let readerReady = false;
 
+  const kind = book.engine === 'text' ? 'text' : book.engine === 'audio' ? 'audio' : 'pages';
+  const inSeries = book.series && book.series !== book.label;
   const titleSub = h('div.s');
-  const bookmarkBtn = iconButton('bookmark_add', t('Bookmark this page (B)'), () => toggleBookmark());
+  /** Toolbar button that also shows its name where there is room (comics on wide screens). */
+  const labelled = (btn, text) => {
+    btn.append(h('span.tool-label', text));
+    return btn;
+  };
+  const bookmarkBtn = iconButton('bookmark', t('Bookmark this page (B)'), () => toggleBookmark());
   const highlightBtn = iconButton('ink_highlighter', t('Highlight an area'), () => shell.engine?.toggleHighlight?.());
   highlightBtn.hidden = true;
   highlightBtn.setAttribute('aria-pressed', 'false');
-  const tocBtn = iconButton('toc', t('Contents & annotations (T)'), () => openContents());
+  const tocBtn = iconButton('format_list_bulleted', t('Contents & annotations (T)'), () => openContents());
   const settingsBtn = iconButton('tune', t('Reader settings (S)'), () => openSettings());
   const fsBtn = document.fullscreenEnabled
     ? iconButton('fullscreen', t('Full screen (F)'), () => toggleFullscreen())
@@ -105,17 +113,32 @@ function createShell(data, tracker) {
   // Shown once the engine says it can search (EPUB-type books, PDFs with text).
   const searchBtn = iconButton('search', t('Search in book (/)'), () => openSearch());
   searchBtn.hidden = true;
-  const speechBtn = iconButton('record_voice_over', t('Read aloud'), () => shell.engine?.openReadAloud?.());
+  const speechBtn = iconButton('headphones', t('Read aloud'), () => shell.engine?.openReadAloud?.());
   speechBtn.hidden = true;
 
+  labelled(tocBtn, t('Contents'));
+  labelled(bookmarkBtn, t('Bookmark'));
+  labelled(settingsBtn, t('Reader settings'));
+  if (fsBtn) labelled(fsBtn, t('Full screen'));
+  settingsBtn.setAttribute('aria-expanded', 'false');
+  // Phones keep the everyday tools in the bar and the rest behind "More".
+  const extras = [searchBtn, speechBtn, !data.shared && highlightBtn, fsBtn].filter(Boolean);
+  const moreBtn = iconButton('more_vert', t('More'), () => menu(moreBtn, extras.filter((b) => !b.hidden).map((b) => ({
+    icon: b.querySelector('.icon')?.textContent,
+    label: b.getAttribute('aria-label') || b.title,
+    onClick: () => b.click(),
+  })), { host: root, label: t('More') }));
+  moreBtn.classList.add('tool-more');
+
   const top = h('div.chrome-top',
-    iconButton('arrow_back', t('Close book'), () => exit()),
-    h('div.titles', h('div.t', book.series && book.series !== book.label ? `${book.series} · ${book.label}` : book.title), titleSub),
-    h('div.chrome-tools', searchBtn, speechBtn, !data.shared && bookmarkBtn, !data.shared && highlightBtn, tocBtn, fsBtn, settingsBtn,
+    h('button.reader-back.state', { type: 'button', title: t('Close book'), 'aria-label': t('Close book'), onclick: () => exit() },
+      icon('arrow_back'), h('span', { 'aria-hidden': 'true' }, kind === 'text' ? t('Library') : t('Back'))),
+    h('div.titles', h('div.t', !inSeries ? book.title : kind === 'pages' ? book.series : `${book.series} · ${book.label}`), titleSub),
+    h('div.chrome-tools', searchBtn, speechBtn, !data.shared && bookmarkBtn, !data.shared && highlightBtn, tocBtn, fsBtn, settingsBtn, moreBtn,
       data.shared && data.allowDownload && h('a.icon-btn.state', {
         href: downloadUrl(book), download: '', title: t('Download'), 'aria-label': t('Download'),
       }, icon('download')),
-      !data.shared && can(session.user, 'download') && iconButton('share', t('Share book'), async () => {
+      !data.shared && can(session.user, 'download') && iconButton('ios_share', t('Share book'), async () => {
         try {
           const { shareBook } = await import('../components/book-sharing.js');
           await shareBook(book, shell.engine?.currentLocator?.());
@@ -124,6 +147,13 @@ function createShell(data, tracker) {
         }
       })),
   );
+
+  for (const el of top.querySelector('.chrome-tools').children) {
+    if (![bookmarkBtn, tocBtn, settingsBtn, moreBtn].includes(el)) {
+      el.classList.add('tool-extra');
+      if (!extras.includes(el)) extras.push(el);
+    }
+  }
 
   const slider = h('input.slider', { type: 'range', min: 0, max: 100, value: 0, step: 1, 'aria-label': t('Position in book') });
   const pageNo = h('span.pageno', '');
@@ -140,16 +170,21 @@ function createShell(data, tracker) {
     iconButton('remove', t('Slower (-)'), () => shell.engine?.autoScrollSpeed?.(-1)),
     autoSpeed,
     iconButton('add', t('Faster (=)'), () => shell.engine?.autoScrollSpeed?.(1)));
+  const chapterLabel = h('span.chapter-name');
+  const chapterBtn = h('button.chapter-btn.state', { type: 'button', 'aria-haspopup': 'menu', title: t('Choose a chapter'), onclick: () => openChapters() },
+    chapterLabel, icon('expand_more'));
+  const thumbs = h('div.page-thumbs', { hidden: true, role: 'group', 'aria-label': t('Pages') });
   const bottom = h('div.chrome-bottom',
     autoRow,
-    h('div.row', prevBtn, slider, nextBtn),
-    h('div.row', { style: { justifyContent: 'space-between' } }, prevBook || h('span', { style: { width: '40px' } }), pageNo, nextBook || h('span', { style: { width: '40px' } })),
+    h('div.reader-bar', prevBtn, thumbs, nextBtn,
+      h('div.chapter-nav', prevBook, chapterBtn, nextBook),
+      slider, pageNo),
   );
   const mini = h('div.mini-progress');
   const flag = h('div.bookmark-flag');
   const stage = h('div.stage');
   const loadingEl = h('div.page-loading', h('div.spinner'));
-  const root = h(`div.reader${book.engine === 'text' ? '.text' : book.engine === 'audio' ? '.audio' : ''}`, stage, loadingEl, mini, flag, top, bottom);
+  const root = h(`div.reader.${kind}`, stage, loadingEl, mini, flag, top, bottom);
 
   let sliderHandlers = {};
   slider.addEventListener('input', () => {
@@ -163,17 +198,32 @@ function createShell(data, tracker) {
   }
 
   // With auto-hide off, the menu stays put until a tap in the middle of the page hides it.
-  const autoHide = () => !parallel && settings.autoCloseMenu !== false;
+  const autoHide = () => !parallel && !panel && settings.autoCloseMenu !== false;
   let hideTimer = autoHide() ? setTimeout(() => shell.showChrome(false), settings.immersive ? 600 : 2500) : null;
 
   const onKey = (e) => {
     if (e.target.closest?.('input, textarea, select, dialog, .sel-toolbar, .menu, .read-aloud-bar')) return;
+    if (e.target.closest?.('.reader-panel')) {
+      if (e.key === 'Escape') closePanel();
+      return;
+    }
     if (document.querySelector('dialog[open]')) return;
     shell.handleKey(e);
   };
   document.addEventListener('keydown', onKey);
   const onFsChange = () => fsBtn && (fsBtn.querySelector('.icon').textContent = document.fullscreenElement ? 'fullscreen_exit' : 'fullscreen');
   document.addEventListener('fullscreenchange', onFsChange);
+
+  // Bar heights, for the layouts that sit between the bars (docked settings, parallel reading).
+  const measureBars = () => {
+    for (const name of ['bar', 'parallel']) {
+      root.style.setProperty(`--${name}-top`, `${top.offsetHeight}px`);
+      root.style.setProperty(`--${name}-bottom`, `${bottom.offsetHeight}px`);
+    }
+  };
+  const chromeObserver = new ResizeObserver(measureBars);
+  chromeObserver.observe(top);
+  chromeObserver.observe(bottom);
 
   function toggleFullscreen() {
     if (document.fullscreenElement) document.exitFullscreen();
@@ -206,19 +256,11 @@ function createShell(data, tracker) {
       root.insertBefore(parallel.pane, loadingEl);
       root.classList.add('parallel-reading');
       shell.showChrome(true);
-      const measure = () => {
-        root.style.setProperty('--parallel-top', `${top.offsetHeight}px`);
-        root.style.setProperty('--parallel-bottom', `${bottom.offsetHeight}px`);
-      };
-      measure();
-      chromeObserver = new ResizeObserver(measure);
-      chromeObserver.observe(top);
-      chromeObserver.observe(bottom);
+      measureBars();
       parallel.open();
     } else {
       parallelPosition = parallel.close() ?? parallelPosition;
       parallel = null;
-      chromeObserver?.disconnect();
       root.classList.remove('parallel-reading');
     }
     engine.applySetting(book.engine === 'text' ? 'flow' : 'layout');
@@ -232,10 +274,37 @@ function createShell(data, tracker) {
     const { resolvedDir, ...clean } = settings;
     saveTimer = setTimeout(() => book.seriesId && api.saveReaderSettings(book.seriesId, clean).catch(() => {}), 600);
   }
+  /** Wide screens dock the settings beside the page, so changes show as you make them. */
+  function openPanel(build, label) {
+    panel = h('aside.reader-panel', { role: 'region', 'aria-label': label }, build(closePanel));
+    root.append(panel);
+    measureBars();
+    shell.showChrome(true);
+    root.classList.add('panel-open');
+    settingsBtn.classList.add('selected');
+    settingsBtn.setAttribute('aria-expanded', 'true');
+    shell.engine?.stageResized?.();
+    panel.querySelector('button')?.focus({ preventScroll: true });
+  }
+  function closePanel() {
+    if (!panel) return;
+    const hadFocus = panel.contains(document.activeElement);
+    panel.remove();
+    panel = null;
+    root.classList.remove('panel-open');
+    settingsBtn.classList.remove('selected');
+    settingsBtn.setAttribute('aria-expanded', 'false');
+    shell.engine?.stageResized?.();
+    if (hadFocus) settingsBtn.focus({ preventScroll: true });
+  }
+  const onWide = () => !wide.matches && closePanel();
+  wide.addEventListener('change', onWide);
+
   function openSettings() {
+    if (panel) return closePanel();
     // Audiobooks only have the behaviour settings.
     const show = book.engine === 'text' ? 'text' : book.engine === 'audio' ? 'none' : 'pages';
-    sheet((close) => {
+    const build = (close) => {
       const fontsBox = h('div');
       const footer = !data.shared && h('div.sheet-footer',
         h('div.who', overridden ? t('Custom settings for this series (based on “{value}”)', { value: data.profile?.name || t('Default') }) : t('Using reading profile “{value}”', { value: data.profile?.name || t('Default') })),
@@ -266,12 +335,56 @@ function createShell(data, tracker) {
       if (data.shared) render([]);
       else api.fonts().then((fonts) => render(fonts.filter((f) => !enabled || f.id === 'publisher' || enabled.includes(f.id) || f.id === settings.fontFamily))).catch(() => render([]));
       return h('div',
-        h('div.reader-sheet-head', h('h2.title-medium', t('Reader settings')), iconButton('close', t('Close'), close)),
+        h('div.reader-sheet-head', h('h2.title-medium', kind === 'text' ? t('Reading settings') : t('Reader settings')), iconButton('close', t('Close'), close)),
+        fontsBox,
         readerReady && shell.engine?.parallelStart && h('div.setting-row.parallel-setting',
           h('div.text', t('Parallel reading'), h('div.s', t('Scroll a second section independently. Progress follows the main pane.'))),
           toggleSwitch(Boolean(parallel), (on) => { setParallel(on); close(); }, t('Parallel reading'))),
-        fontsBox, footer);
-    }, { label: t('Reader settings') });
+        footer);
+    };
+    if (wide.matches) openPanel(build, t('Reader settings'));
+    else sheet(build, { label: t('Reader settings') });
+  }
+
+  // ----- chapters & page thumbnails -----
+  /** Ebooks, audiobooks and PDFs list their contents; comics list the other books in the series. */
+  async function openChapters() {
+    const toc = shell.engine?.toc || [];
+    let items = toc.map((c) => ({ label: `${'\u2003'.repeat(Math.min(c.depth || 0, 3))}${c.label}`, checked: Boolean(c.current), onClick: () => shell.engine.goTo(c.target) }));
+    if (!items.length) {
+      let list = null;
+      if (!data.shared && book.seriesId && !book.readingList) list = (await api.series(book.seriesId).catch(() => null))?.books;
+      if (!list?.length) list = [book.prev, book, book.next].filter(Boolean);
+      items = list.map((b) => ({ label: b.label || b.title, checked: b.id === book.id, onClick: () => b.id !== book.id && openBook(b) }));
+    }
+    if (!chapterBtn.isConnected) return;
+    menu(chapterBtn, items, { host: root, label: t('Choose a chapter') });
+    const current = root.querySelector('.menu [aria-checked="true"]');
+    current?.focus({ preventScroll: true });
+    if (current) current.parentElement.scrollTop = current.offsetTop - current.parentElement.clientHeight / 2;
+  }
+  const setChapter = (text) => (chapterLabel.textContent = text || book.label || book.title || t('Contents'));
+
+  let thumbPages = null; // { count, spread(), go() } from page engines
+  function drawThumbs() {
+    if (!thumbPages || thumbs.hidden || !chromeVisible() || !thumbs.clientWidth) return;
+    const { count, spread } = thumbPages;
+    const now = spread();
+    const from = Math.max(0, now[0] - 6);
+    const to = Math.min(count - 1, now[0] + 7);
+    const old = new Map([...thumbs.children].map((el) => [Number(el.dataset.page), el]));
+    const cells = [];
+    for (let i = from; i <= to; i++) {
+      const el = old.get(i) || h('button.page-thumb', { type: 'button', dataset: { page: String(i) }, 'aria-label': t('Page {value}', { value: i + 1 }), title: t('Page {value}', { value: i + 1 }), onclick: () => thumbPages.go(i) },
+        h('img', { alt: '', loading: 'lazy', decoding: 'async', draggable: 'false', src: pageUrl(book, i, 120) }));
+      el.classList.toggle('current', now.includes(i));
+      if (now.includes(i)) el.setAttribute('aria-current', 'page');
+      else el.removeAttribute('aria-current');
+      cells.push(el);
+    }
+    thumbs.replaceChildren(...cells);
+    const on = thumbs.querySelector('.current');
+    if (on) thumbs.scrollLeft = on.offsetLeft + on.offsetWidth / 2 - thumbs.clientWidth / 2;
   }
 
   // ----- contents & annotations -----
@@ -446,7 +559,18 @@ function createShell(data, tracker) {
     toggleBookmark,
     exit,
     setSubtitle(text) {
-      titleSub.textContent = text || '';
+      // Comics: the chapter goes under the series name; the page number is in the bottom bar.
+      titleSub.textContent = kind === 'pages' && inSeries ? book.label : text || '';
+      setChapter(kind === 'pages' ? '' : text);
+    },
+    /** Page engines offer small page previews for the bottom bar. */
+    setThumbs(source) {
+      thumbPages = source;
+      thumbs.hidden = !source;
+      thumbs.replaceChildren();
+      root.classList.toggle('has-thumbs', Boolean(source));
+      thumbs.dir = root.classList.contains('rtl') ? 'rtl' : 'ltr';
+      drawThumbs();
     },
     setPosition(label, miniLabel) {
       pageNo.textContent = label;
@@ -462,6 +586,7 @@ function createShell(data, tracker) {
     setSliderValue(v) {
       slider.value = v;
       updateFill();
+      drawThumbs();
     },
     setArrows(rtl) {
       prevBtn.title = rtl ? t('Next page') : t('Previous page');
@@ -506,10 +631,11 @@ function createShell(data, tracker) {
     },
     showChrome(on) {
       clearTimeout(hideTimer);
-      if (parallel && !on) return;
+      if ((parallel || panel) && !on) return;
       root.classList.toggle('chrome-hidden', !on);
       syncThemeColor(on ? null : shell._bg || '#000000');
       if (!on) document.querySelector('.sel-toolbar')?.remove();
+      else drawThumbs();
     },
     toggleChrome() {
       shell.showChrome(!chromeVisible());
@@ -521,7 +647,8 @@ function createShell(data, tracker) {
     },
     refreshBookmark() {
       const on = Boolean(currentBookmark());
-      bookmarkBtn.querySelector('.icon').textContent = on ? 'bookmark_added' : 'bookmark_add';
+      bookmarkBtn.querySelector('.icon').classList.toggle('filled', on);
+      bookmarkBtn.setAttribute('aria-pressed', String(on));
       bookmarkBtn.classList.toggle('selected', on);
       flag.classList.toggle('on', on);
     },
@@ -662,7 +789,8 @@ function createShell(data, tracker) {
     },
     destroy() {
       parallel?.close();
-      chromeObserver?.disconnect();
+      chromeObserver.disconnect();
+      wide.removeEventListener('change', onWide);
       clearTimeout(hideTimer);
       clearTimeout(saveTimer);
       document.removeEventListener('keydown', onKey);
@@ -673,6 +801,7 @@ function createShell(data, tracker) {
     },
   };
   const chromeVisible = () => !root.classList.contains('chrome-hidden');
+  setChapter('');
   shell.applyBehaviour();
   return shell;
 }

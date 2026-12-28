@@ -3,63 +3,6 @@
    icon-badged headings, the Home dashboard and page banners. */
 
 /* ===================================================================== */
-/* Backdrop                                                               */
-/* ===================================================================== */
-
-/* Drifting colour and a dot grid behind everything. A personal background replaces it. */
-.ambient {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
-}
-body.bare .ambient,
-html.has-bg .ambient {
-  display: none;
-}
-.ambient .blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(90px);
-  opacity: 0.38;
-  will-change: transform;
-}
-.ambient .b1 {
-  width: 55vmax;
-  height: 55vmax;
-  left: -18vmax;
-  top: -22vmax;
-  background: radial-gradient(circle, var(--md-primary-container), transparent 65%);
-  animation: blob-a 28s ease-in-out infinite alternate;
-}
-.ambient .b2 {
-  width: 50vmax;
-  height: 50vmax;
-  right: -20vmax;
-  bottom: -26vmax;
-  background: radial-gradient(circle, var(--md-tertiary-container), transparent 65%);
-  animation: blob-b 32s ease-in-out infinite alternate;
-}
-.ambient .b3 {
-  width: 34vmax;
-  height: 34vmax;
-  left: 45%;
-  top: 30%;
-  background: radial-gradient(circle, var(--md-secondary-container), transparent 65%);
-  opacity: 0.25;
-  animation: blob-c 36s ease-in-out infinite alternate;
-}
-.ambient .dots {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(color-mix(in srgb, var(--md-on-surface) 10%, transparent) 1px, transparent 1.5px);
-  background-size: 24px 24px;
-  mask-image: linear-gradient(180deg, #000, transparent 70%);
-  opacity: 0.55;
-}
-
-/* ===================================================================== */
 /* Chrome and surfaces                                                    */
 /* ===================================================================== */
 

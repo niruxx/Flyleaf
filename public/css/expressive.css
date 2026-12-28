@@ -7,7 +7,6 @@
   --room-outline: color-mix(in srgb, var(--md-outline-variant) 55%, transparent);
 }
 body:not(.bare) { background: var(--md-surface-container-low); --bar-h: calc(80px + var(--safe-top)); }
-body:not(.bare) .ambient { display: none; }
 .app-bar, body.scrolled .app-bar {
   background: var(--md-surface-container-low);
   box-shadow: none;

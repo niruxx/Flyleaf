@@ -444,6 +444,13 @@ export function menu(anchor, items, { at, host = document.body, label, onClose }
   return close;
 }
 
+/** The Flyleaf leaf, in the current text colour. */
+export function leafLogo() {
+  const box = document.createElement('template');
+  box.innerHTML = '<svg class="leaf" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M22 2.6C13.2 2.7 6.3 5.2 4 10.9c-1.1 2.7-.7 5.1.7 6.8L1.8 21.5l1.4 1.1 3-3.9c3.9 1.5 8.7.4 11.4-3.5C20.3 11.3 21 6.9 22 2.6zM6.1 16.3C8.8 12.3 12.6 9.2 17.3 7 13.1 10 9.9 13.2 7.5 17z"/></svg>';
+  return box.content.firstChild;
+}
+
 /** Bottom sheet on touch/compact screens, dropdown menu elsewhere. */
 export function actions(anchor, items, { title, at } = {}) {
   const compact = matchMedia('(pointer: coarse)').matches || innerWidth < 600;
