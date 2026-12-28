@@ -5,7 +5,7 @@ import { session, navigate, onRoute, isAdmin, previousPath } from './router.js';
 import { h, icon, iconButton, menu, cover, fillAvatar, timeAgo, store } from './ui.js';
 import { prefs, setPref, setTheme } from './prefs.js';
 import { isDark, themeState } from './theme.js';
-import { themeReveal } from './motion.js';
+import { themeReveal, reshape, leave } from './motion.js';
 import { offlineSupported } from './offline.js';
 import { t } from './i18n.js';
 
@@ -135,11 +135,14 @@ function goBack() {
 
 /** Icon-only sidebar on desktop. Remembered per device, like the window size it depends on. */
 export const sidebarRail = () => document.documentElement.dataset.sidebar === 'rail';
-export function setSidebarRail(on) {
-  if (on) document.documentElement.dataset.sidebar = 'rail';
-  else delete document.documentElement.dataset.sidebar;
+export function setSidebarRail(on, after) {
   store.set('sidebar', on ? 'rail' : null);
-  buildDrawer();
+  reshape(() => {
+    if (on) document.documentElement.dataset.sidebar = 'rail';
+    else delete document.documentElement.dataset.sidebar;
+    buildDrawer();
+    after?.();
+  });
 }
 
 /** Optional sidebar groups, in order: Settings → Appearance can hide them. */
@@ -370,8 +373,12 @@ function buildSearch(host) {
   let req = 0;
 
   function close() {
-    panel?.remove();
+    const closing = panel;
     panel = null;
+    if (closing) {
+      closing.inert = true;
+      leave(closing, () => closing.remove());
+    }
     host.classList.remove('open');
     active = -1;
   }
@@ -550,8 +557,7 @@ function buildDrawer() {
       isAdmin() && navItem('/settings/libraries', 'layers', t('Manage libraries')),
       !isAdmin() && session.user?.homeDir && navItem('/settings/mylibs', 'folder_special', t('My libraries')),
       h('button.nav-item.rail-toggle', { type: 'button', title: rail ? t('Expand sidebar') : null, onclick: () => {
-        setSidebarRail(!sidebarRail());
-        document.querySelector('.rail-toggle')?.focus();
+        setSidebarRail(!sidebarRail(), () => document.querySelector('.rail-toggle')?.focus());
       } }, icon(rail ? 'left_panel_open' : 'left_panel_close'), h('span.label', rail ? t('Expand sidebar') : t('Collapse sidebar')))),
   );
   highlight(location.hash.replace(/^#/, '') || '/');

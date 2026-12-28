@@ -2,7 +2,7 @@
 // books saved for offline reading (flyleaf-offline, never cleared on update). Other API calls
 // always go to the network.
 
-const VERSION = 'flyleaf-v34';
+const VERSION = 'flyleaf-v35';
 const SHELL = [
   '/',
   '/css/m3.css',
@@ -19,6 +19,7 @@ const SHELL = [
   '/vendor/lora/files/lora-latin-wght-normal.woff2',
   '/css/motion.css',
   '/js/motion.js',
+  '/js/transitions.js',
   '/js/main.js',
   '/js/catalog-prefs.js',
   '/js/offline.js',

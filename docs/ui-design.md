@@ -25,7 +25,7 @@ When you add or rename a file, update `SHELL` in `public/sw.js` and raise its `V
   are the reader's choice.
 - **Shape** – `--shape-md` (8px) for controls, `--shape-xl` (12px) for cards and panels. Hairline borders, not shadows.
 - **Space** – `--gutter` is the page's side padding; shelves bleed out by the same amount.
-- **Motion** – `--dur-ui` (180ms). Reduced motion and *Disable animations* turn it off.
+- **Motion** – `--dur-ui` (180ms) for controls. Page transitions are named in `js/transitions.js` (opening a book, entering settings…), run by `js/motion.js` and drawn in `css/motion.css`. Reduced motion and *Disable animations* turn it off.
 
 ## Layout
 

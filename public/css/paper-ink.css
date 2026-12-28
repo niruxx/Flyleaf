@@ -330,9 +330,9 @@ html.has-bg .app-bar, html.has-bg .drawer, html.has-bg .bottom-nav, html.has-bg 
   color: var(--md-on-surface-variant); font: 500 14px/20px var(--font);
 }
 .tabbar > button .icon { font-size: 20px; }
-.tabbar > button::after { content: ''; position: absolute; inset: auto 0 0; height: 2px; background: transparent; transition: background var(--dur-ui); }
+.tabbar > button::after { content: ''; position: absolute; inset: auto 0 0; height: 2px; background: var(--md-primary); transform: scaleX(0); transition: transform 260ms var(--ease-ui); }
 .tabbar > button:is([aria-selected='true'], [aria-pressed='true']) { color: var(--md-primary); }
-.tabbar > button:is([aria-selected='true'], [aria-pressed='true'])::after { background: var(--md-primary); }
+.tabbar > button:is([aria-selected='true'], [aria-pressed='true'])::after { transform: none; }
 .tabbar > button:focus-visible { outline-offset: -3px; }
 @media (hover: hover) { .tabbar > button:hover { color: var(--md-on-surface); } }
 

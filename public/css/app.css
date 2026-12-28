@@ -1159,6 +1159,8 @@ dialog .tabs button {
   position: relative;
 }
 .summary-wrap .reveal {
+  opacity: 1; /* not the scroll-reveal class of the same name */
+  transform: none;
   position: absolute;
   inset: 0;
   display: grid;

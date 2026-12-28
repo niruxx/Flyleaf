@@ -519,7 +519,7 @@ export async function userFilesView(view, params, stale) {
       ...data.libraries.map((l) => ({ id: String(l.id), name: l.name + (l.personal ? ' (personal)' : ''), n: l.downloads + l.uploads, l }))].map((c) =>
       h('button.chip.state', { type: 'button', 'aria-pressed': String(c.id === library), onclick: async () => {
         library = c.id;
-        history.replaceState(null, '', `#/admin/users/${params.id}/files${library ? `?library=${library}` : ''}`);
+        history.replaceState(history.state, '', `#/admin/users/${params.id}/files${library ? `?library=${library}` : ''}`);
         const fresh = await api.userFiles(params.id, library);
         items = fresh.items;
         selected.clear();

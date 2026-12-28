@@ -4,6 +4,7 @@
 import { api, can, downloadUrl, pageUrl } from '../api.js';
 import { onLeave, navigate, readerReturnPath, session } from '../router.js';
 import { h, icon, iconButton, button, sheet, syncThemeColor, snackbar, segmented, emptyState, toggleSwitch, menu } from '../ui.js';
+import { leave } from '../motion.js';
 import { displaySettings } from '../reading-display.js';
 import { Tracker } from './tracker.js';
 import { openParallelPane } from './parallel.js';
@@ -289,8 +290,10 @@ function createShell(data, tracker) {
   function closePanel() {
     if (!panel) return;
     const hadFocus = panel.contains(document.activeElement);
-    panel.remove();
+    const closing = panel;
     panel = null;
+    closing.inert = true;
+    leave(closing, () => closing.remove());
     root.classList.remove('panel-open');
     settingsBtn.classList.remove('selected');
     settingsBtn.setAttribute('aria-expanded', 'false');

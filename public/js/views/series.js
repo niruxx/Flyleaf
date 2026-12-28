@@ -356,15 +356,18 @@ export async function seriesView(view, params, stale) {
         tabs.querySelector('[aria-selected="true"]').focus();
       },
     }, label)));
-  function openTab(id) {
+  function openTab(id, animate = true) {
     tab = id;
     for (const b of tabs.children) {
       b.setAttribute('aria-selected', String(b.dataset.tab === id));
       b.tabIndex = b.dataset.tab === id ? 0 : -1;
     }
-    for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== id;
+    for (const [key, pane] of Object.entries(panes)) {
+      pane.classList.toggle('enter', animate && key === id);
+      pane.hidden = key !== id;
+    }
   }
-  openTab(tab);
+  openTab(tab, false);
   page.append(tabs, panes.books, panes.details, ...[following, related].filter(Boolean));
   if (remembered) requestAnimationFrame(() => {
     if (stale()) return;

@@ -16,16 +16,24 @@
 .app-bar { view-transition-name: app-bar; }
 .drawer { view-transition-name: drawer; }
 .bottom-nav { view-transition-name: bottom-nav; }
-::view-transition-group(app-bar),
-::view-transition-group(drawer),
-::view-transition-group(bottom-nav) { animation: none; }
+html:not([data-nav='frame'])::view-transition-group(app-bar),
+html:not([data-nav='frame'])::view-transition-group(drawer),
+html:not([data-nav='frame'])::view-transition-group(bottom-nav) { animation: none; }
 ::view-transition-old(app-bar),
 ::view-transition-old(drawer),
 ::view-transition-old(bottom-nav) { display: none; }
 ::view-transition-new(app-bar),
 ::view-transition-new(drawer),
 ::view-transition-new(bottom-nav) { animation: none; }
+/* Going to or from a full-screen page (sign-in, a book), they fade instead of popping. */
+::view-transition-old(app-bar):only-child,
+::view-transition-old(drawer):only-child,
+::view-transition-old(bottom-nav):only-child { display: block; animation: 160ms linear both fade-out; }
+::view-transition-new(app-bar):only-child,
+::view-transition-new(drawer):only-child,
+::view-transition-new(bottom-nav):only-child { animation: 260ms linear 80ms both fade-in; }
 
+/* data-nav is set by motion.js; the kinds are listed in js/transitions.js. */
 html[data-nav='forward']::view-transition-old(root) { animation: 140ms var(--ease-emphasized-accel) both vt-out-left; }
 html[data-nav='forward']::view-transition-new(root) { animation: 380ms var(--ease-out-expo) 40ms both vt-in-right; }
 html[data-nav='back']::view-transition-old(root) { animation: 140ms var(--ease-emphasized-accel) both vt-out-right; }
@@ -34,6 +42,62 @@ html[data-nav='back']::view-transition-new(root) { animation: 380ms var(--ease-o
 @keyframes vt-in-right { from { opacity: 0; transform: translateX(36px); } }
 @keyframes vt-out-right { to { opacity: 0; transform: translateX(28px); } }
 @keyframes vt-in-left { from { opacity: 0; transform: translateX(-36px); } }
+
+/* Settings sit one level above the library: step up into them, and back down. */
+html[data-nav='settings-in']::view-transition-old(root) { animation: 150ms var(--ease-emphasized-accel) both vt-recede; }
+html[data-nav='settings-in']::view-transition-new(root) { animation: 380ms var(--ease-out-expo) 50ms both vt-step-up; }
+html[data-nav='settings-out']::view-transition-old(root) { animation: 150ms var(--ease-emphasized-accel) both vt-step-down; }
+html[data-nav='settings-out']::view-transition-new(root) { animation: 380ms var(--ease-out-expo) 50ms both vt-emerge; }
+@keyframes vt-recede { to { opacity: 0; transform: scale(0.97); } }
+@keyframes vt-step-up { from { opacity: 0; transform: translateY(28px) scale(1.02); } }
+@keyframes vt-step-down { to { opacity: 0; transform: translateY(24px) scale(1.01); } }
+@keyframes vt-emerge { from { opacity: 0; transform: scale(0.97); } }
+
+/* Another settings section: the list stays, only the panel changes. */
+html[data-nav='panel'] .settings-head { view-transition-name: settings-head; }
+html[data-nav='panel'] .settings-nav { view-transition-name: settings-nav; }
+::view-transition-group(settings-head),
+::view-transition-group(settings-nav) { animation: none; }
+html[data-nav='panel']::view-transition-old(root),
+html[data-nav='fade']::view-transition-old(root) { animation: 140ms linear both fade-out; }
+html[data-nav='panel']::view-transition-new(root),
+html[data-nav='fade']::view-transition-new(root) { animation: 240ms linear 40ms both fade-in; }
+
+/* The sidebar collapses to icons, and the page slides over to fill the space. */
+html[data-nav='frame'] #view { view-transition-name: page; }
+html[data-nav='frame']::view-transition-group(*) { animation-duration: 320ms; animation-timing-function: var(--ease-out-expo); }
+html[data-nav='frame']::view-transition-image-pair(drawer),
+html[data-nav='frame']::view-transition-image-pair(page) { overflow: clip; }
+/* Keep both at their own size: they are uncovered and slide, never squashed. */
+html[data-nav='frame']::view-transition-old(drawer),
+html[data-nav='frame']::view-transition-new(drawer),
+html[data-nav='frame']::view-transition-old(page),
+html[data-nav='frame']::view-transition-new(page) { width: 100%; height: 100%; object-fit: none; object-position: left top; }
+html[data-nav='frame']::view-transition-new(drawer),
+html[data-nav='frame']::view-transition-new(page) { animation: 220ms linear both fade-in; }
+html[data-nav='frame']::view-transition-old(page) { animation: 220ms linear both fade-out; }
+html[data-nav='frame']::view-transition-old(drawer) { display: block; animation: 140ms linear both fade-out; }
+
+/* A book opens out of its cover and closes back into it. Without a cover on screen, the page
+   itself comes forward and drops away. */
+html[data-nav='book-open'] body.bare #view,
+html[data-nav='book-close'] body.bare #view { view-transition-name: book-page; background: var(--md-surface); }
+::view-transition-group(book-page) { z-index: 10; animation-duration: 440ms; animation-timing-function: var(--ease-out-expo); }
+::view-transition-image-pair(book-page) { overflow: clip; border-radius: var(--shape-md); }
+::view-transition-old(book-page),
+::view-transition-new(book-page) { width: 100%; height: 100%; object-fit: cover; object-position: top; mix-blend-mode: normal; }
+::view-transition-old(book-page) { animation: none; }
+::view-transition-new(book-page) { animation: 220ms linear 60ms both fade-in; }
+html[data-nav='book-close']::view-transition-new(book-page) { animation-delay: 110ms; }
+::view-transition-new(book-page):only-child { animation: 400ms var(--ease-out-expo) both vt-book-up; }
+::view-transition-old(book-page):only-child { animation: 280ms var(--ease-emphasized-accel) both vt-book-down; }
+@keyframes vt-book-up { from { opacity: 0; transform: translateY(40px) scale(0.94); } }
+@keyframes vt-book-down { to { opacity: 0; transform: translateY(48px) scale(0.92); } }
+html[data-nav='book-open']::view-transition-old(root) { animation: 440ms var(--ease-out-expo) both vt-recede; }
+html[data-nav='book-open']::view-transition-new(root) { display: none; }
+html[data-nav='book-close']::view-transition-old(root) { display: none; }
+html[data-nav='book-close']::view-transition-new(root) { animation: 420ms var(--ease-out-expo) both vt-emerge; }
+html.page-transitions .reader { animation: none; }
 
 /* Theme switch: the new theme grows out of the button (clip-path set in JS). */
 html[data-nav='theme']::view-transition-old(root),
@@ -219,6 +283,7 @@ dialog.dialog.leaving::backdrop,
 dialog.sheet.leaving::backdrop { animation: fade-out 200ms linear forwards; }
 @keyframes dialog-out { to { opacity: 0; transform: translateY(12px) scale(0.97); } }
 @keyframes fade-out { to { opacity: 0; } }
+@keyframes fade-in { from { opacity: 0; } }
 
 dialog.sheet[open] { animation: sheet-in 460ms var(--ease-out-expo); }
 dialog.sheet.leaving { animation: sheet-out 220ms var(--ease-emphasized-accel) forwards; }
@@ -235,7 +300,36 @@ dialog.sheet.leaving { animation: sheet-out 220ms var(--ease-emphasized-accel) f
 .snackbar.leaving { animation: snack-out 200ms var(--ease-emphasized-accel) forwards; }
 @keyframes snack-out { to { opacity: 0; transform: translateY(16px); } }
 
-.search-panel { animation: panel-in 320ms var(--ease-out-expo); }
+.search-panel { animation: search-in 320ms var(--ease-out-expo); }
+@keyframes search-in { from { opacity: 0; transform: translateY(-8px); } }
+.search-panel.leaving { animation: search-out 140ms var(--ease-emphasized-accel) forwards; }
+@keyframes search-out { to { opacity: 0; transform: translateY(-6px); } }
+
+/* The reader's settings slide back out to the side they came from. */
+.reader-panel.leaving { animation: panel-out 180ms var(--ease-emphasized-accel) forwards; }
+@keyframes panel-out { to { opacity: 0; transform: translateX(24px); } }
+
+/* Collapsible sections unfold instead of jumping open. */
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+  details { interpolate-size: allow-keywords; }
+  details::details-content {
+    height: 0;
+    opacity: 0;
+    overflow: clip;
+    transition: height 280ms var(--ease-out-expo), opacity 180ms linear, content-visibility 280ms allow-discrete, overflow 0s;
+  }
+  details[open]::details-content {
+    height: auto;
+    opacity: 1;
+    overflow: visible;
+    /* Clip until it is fully open; afterwards menus and outlines may reach outside. */
+    transition: height 280ms var(--ease-out-expo), opacity 180ms linear, content-visibility 280ms allow-discrete, overflow 280ms step-end allow-discrete;
+  }
+}
+
+/* Choices glide between states. */
+.segmented > button { transition: background-color 200ms var(--ease-standard), color 200ms var(--ease-standard); }
+.tabbar > button { transition: color 200ms var(--ease-standard); }
 
 /* ---------------------------------------------------------------------------
    Cards & surfaces lift on hover. */
@@ -333,6 +427,7 @@ dialog.sheet.leaving { animation: sheet-out 220ms var(--ease-emphasized-accel) f
 :root.no-motion .cover img { filter: none; transform: none; }
 :root.no-motion .cover.blurred img { filter: blur(18px) saturate(1.1); transform: scale(1.15); }
 :root.no-motion .sk::after { display: none; }
+:root.no-motion details::details-content { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1 !important; transform: none !important; }
   .sk::after,

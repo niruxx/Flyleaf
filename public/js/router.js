@@ -2,7 +2,8 @@ import { t } from './i18n.js';
 // Hash router, shared session state and animated route transitions.
 
 import { motionEnabled } from './theme.js';
-import { markNavigation } from './motion.js';
+import { transition } from './motion.js';
+import { historyStep } from './transitions.js';
 
 export const session = { user: null };
 
@@ -50,10 +51,18 @@ export function onLeave(fn) {
   leaveHandlers.push(fn);
 }
 
+// Every history entry carries its position, to tell going back from going forward.
+let position = history.state?.flyleafAt ?? 0;
+let goingBack = false;
+const place = () => ({ flyleafAt: position });
+
 export function navigate(path, { replace = false } = {}) {
   const hash = `#${path}`;
-  if (replace) history.replaceState(null, '', hash);
-  else if (location.hash !== hash) history.pushState(null, '', hash);
+  if (replace) history.replaceState(place(), '', hash);
+  else if (location.hash !== hash) {
+    position++;
+    history.pushState(place(), '', hash);
+  }
   render();
 }
 
@@ -75,6 +84,9 @@ function resolve() {
 
 export async function render() {
   const token = ++renderToken;
+  const back = goingBack;
+  goingBack = false;
+  if (history.state?.flyleafAt == null) history.replaceState(place(), '');
   const match = resolve();
   if (!match) return navigate('/', { replace: true });
   if (match.r.auth && !session.user) return navigate('/login', { replace: true });
@@ -82,6 +94,7 @@ export async function render() {
   if (session.user?.prefs?.onboarded === false && match.path !== '/welcome' && match.r.auth) return navigate('/welcome', { replace: true });
 
   const run = async () => {
+    if (token !== renderToken) return; // a newer navigation took over before this one was drawn
     for (const fn of leaveHandlers.splice(0)) {
       try {
         fn();
@@ -122,25 +135,15 @@ export async function render() {
     }
   };
 
-  // Animate between pages with the View Transitions API where available.
-  if (document.startViewTransition && motionEnabled() && currentPath !== null && !match.r.bare && !document.body.classList.contains('bare')) {
-    let resolveReady;
-    const ready = new Promise((r) => (resolveReady = r));
-    markNavigation();
-    const vt = document.startViewTransition(async () => {
-      // Snapshot once the new page has content, or after a short cap: pages show
-      // skeletons while loading, so the screen never freezes waiting on the network.
-      const p = run();
-      await Promise.race([p, new Promise((r) => setTimeout(r, 140))]);
-      resolveReady();
-    });
-    vt.finished.catch(() => {});
-    vt.ready.catch(() => resolveReady());
-    await ready;
-  } else {
-    await run();
-  }
+  if (currentPath !== null && motionEnabled()) await transition({ from: currentPath, to: match.full, back }, run);
+  else await run();
 }
 
-addEventListener('popstate', render);
+addEventListener('popstate', () => {
+  const step = historyStep(history.state, position);
+  position = step.position;
+  goingBack = step.back;
+  if (step.created) history.replaceState(place(), '');
+  render();
+});
 history.scrollRestoration = 'manual';

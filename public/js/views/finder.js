@@ -260,7 +260,7 @@ export async function finderView(view, params, stale) {
     query = input.value.trim();
     stack.length = 0;
     const q = new URLSearchParams({ ...(current ? { source: current } : {}), ...(query ? { q: query } : {}) });
-    history.replaceState(null, '', `#/finder${q.toString() ? `?${q}` : ''}`);
+    history.replaceState(history.state, '', `#/finder${q.toString() ? `?${q}` : ''}`);
     run(true);
   } }, icon('search'), input, query && iconButton('close', t('Clear'), () => {
     input.value = '';
@@ -945,7 +945,7 @@ export async function downloadsView(view, params, stale) {
       onclick: () => {
         if (tab === key) return;
         tab = key;
-        history.replaceState(null, '', `#/finder/downloads${key === 'all' ? '' : `?user=${encodeURIComponent(key)}`}`);
+        history.replaceState(history.state, '', `#/finder/downloads${key === 'all' ? '' : `?user=${encodeURIComponent(key)}`}`);
         refresh();
       },
     }, key === 'all' ? icon('groups') : icon('person'), h('span', label), h('span.count', String(count)), attention > 0 && h('span.dot', { title: t('{attention} in progress or failed', { attention: attention }) }));

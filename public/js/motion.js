@@ -3,6 +3,7 @@
 // turns animations off or the system asks for reduced motion.
 
 import { motionEnabled } from './theme.js';
+import { transitionKind, readerBookId, seriesId, opensBook } from './transitions.js';
 
 const fine = matchMedia('(hover: hover) and (pointer: fine)');
 
@@ -112,16 +113,112 @@ function initTilt() {
 }
 
 // ---------------------------------------------------------------------------
-// Page transitions know whether you went forward or back.
+// Page transitions. The kind of navigation goes on <html data-nav>, and css/motion.css animates it.
+// Books grow out of their cover when opened and shrink back into it when closed.
 
-let goingBack = false;
-addEventListener('popstate', () => {
-  goingBack = true;
-});
-/** Called by the router right before a view transition starts. */
-export function markNavigation() {
-  document.documentElement.dataset.nav = goingBack ? 'back' : 'forward';
-  goingBack = false;
+let clicked = null; // the last link or button used: which of several covers to grow from
+let fromArtwork = false; // the open book was started from the artwork of its series page
+let cleanUp = null;
+
+const onScreen = (el) => {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+};
+
+function bookCover(id) {
+  const view = document.getElementById('view');
+  const links = [...view.querySelectorAll('a[href^="#/read/"]')].filter((a) => opensBook(a.getAttribute('href'), id));
+  if (clicked?.isConnected) links.sort((a, b) => b.contains(clicked) - a.contains(clicked));
+  const covers = links.map((a) => a.querySelector('.cover') || a.closest('.tile, .resume-card')?.querySelector('.cover'));
+  const art = view.querySelector('.series-hero .cover');
+  return (fromArtwork ? [art, ...covers] : [...covers, art]).find((el) => el && onScreen(el)) || null;
+}
+
+/** Entrance animations would leave the cover half transparent when the transition hands over. */
+function settle(el) {
+  for (let node = el; node && node.id !== 'view'; node = node.parentElement) {
+    for (const a of node.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
+  }
+}
+
+/**
+ * Run `update` (which draws the next page) as an animated transition.
+ * Resolves once the new page is in place, not when the animation ends.
+ */
+export async function transition({ from, to, back }, update) {
+  cleanUp?.();
+  const root = document.documentElement;
+  const shown = (selector) => Boolean(document.querySelector(selector)?.getClientRects().length);
+  const kind = transitionKind(from, to, { back, sideBySide: shown('.settings-nav') && shown('.settings-panel') });
+
+  if (!document.startViewTransition) {
+    // Older browsers: a plain fade.
+    const view = document.getElementById('view');
+    await view.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, fill: 'forwards' }).finished
+      .then((a) => a.cancel()).catch(() => {});
+    const drawn = update();
+    view.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    return drawn;
+  }
+
+  const named = new Map();
+  const name = (el, value) => {
+    if (!el) return;
+    if (!named.has(el)) named.set(el, el.style.viewTransitionName);
+    el.style.viewTransitionName = value;
+  };
+  const finish = () => {
+    if (cleanUp !== finish) return;
+    cleanUp = null;
+    for (const [el, before] of named) el.style.viewTransitionName = before;
+    delete root.dataset.nav;
+  };
+  cleanUp = finish;
+  root.dataset.nav = kind;
+  if (kind === 'book-open') fromArtwork = Boolean(clicked?.isConnected && clicked.closest('.series-hero'));
+  if (kind === 'book-open') name(bookCover(readerBookId(to)), 'book-page');
+  const art = document.querySelector('.series-hero .cover');
+  // Scrolled past the artwork: don't fly it in from outside the screen.
+  if (art && !onScreen(art)) name(art, 'none');
+
+  let ready;
+  const drawn = new Promise((resolve) => (ready = resolve));
+  const vt = document.startViewTransition(async () => {
+    // Snapshot once the new page has content, or after a short cap: pages show skeletons while
+    // loading, so the screen never freezes waiting on the network. Closing a book waits a little
+    // longer, so there is a cover to land on.
+    await Promise.race([update(), new Promise((r) => setTimeout(r, kind === 'book-close' ? 240 : 140))]);
+    if (cleanUp === finish) {
+      const landing = kind === 'book-close' ? bookCover(readerBookId(from))
+        : seriesId(from) && !seriesId(to) ? document.querySelector(`#view a.tile[href="#/series/${seriesId(from)}"] .cover`) : null;
+      if (landing && onScreen(landing)) {
+        settle(landing);
+        name(landing, kind === 'book-close' ? 'book-page' : 'hero-cover');
+      }
+    }
+    ready();
+  });
+  vt.ready.catch(() => {}); // skipped, because another navigation started or the tab is hidden
+  vt.updateCallbackDone.catch(() => {}).then(ready);
+  vt.finished.catch(() => {}).then(finish);
+  await drawn;
+}
+
+/** Animate a change to the frame around the page, like collapsing the sidebar. */
+export function reshape(change) {
+  if (!document.startViewTransition || !motionEnabled()) return change();
+  cleanUp?.();
+  const root = document.documentElement;
+  const finish = () => {
+    if (cleanUp !== finish) return;
+    cleanUp = null;
+    delete root.dataset.nav;
+  };
+  cleanUp = finish;
+  root.dataset.nav = 'frame';
+  const vt = document.startViewTransition(change);
+  vt.ready.catch(() => {});
+  vt.finished.catch(() => {}).then(finish);
 }
 
 // ---------------------------------------------------------------------------
@@ -133,6 +230,7 @@ export function themeReveal(event, change) {
   const x = event?.clientX ?? innerWidth - 40;
   const y = event?.clientY ?? 32;
   const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  cleanUp?.();
   document.documentElement.dataset.nav = 'theme';
   const vt = document.startViewTransition(() => change());
   vt.ready.then(() => {
@@ -141,7 +239,7 @@ export function themeReveal(event, change) {
       { duration: 520, easing: 'cubic-bezier(0.2, 0, 0, 1)', pseudoElement: '::view-transition-new(root)' },
     );
   }).catch(() => {});
-  vt.finished.finally(() => delete document.documentElement.dataset.nav);
+  vt.finished.catch(() => {}).then(() => document.documentElement.dataset.nav === 'theme' && delete document.documentElement.dataset.nav);
 }
 
 // ---------------------------------------------------------------------------
@@ -163,6 +261,9 @@ export function leave(el, done) {
 }
 
 export function initMotion() {
+  // Where transitions exist they bring the reader in, so it needs no entrance of its own.
+  document.documentElement.classList.toggle('page-transitions', Boolean(document.startViewTransition));
+  document.addEventListener('click', (e) => { clicked = e.target.closest?.('a, button') || null; }, true);
   initReveal();
   initTilt();
 }

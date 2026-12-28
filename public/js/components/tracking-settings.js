@@ -8,7 +8,7 @@ export async function trackingSettings(host, stale = () => false) {
   const result = new URLSearchParams(location.hash.split('?')[1] || '').get('tracking');
   if (result) {
     snackbar(result === 'connected' ? t('Tracking account connected') : t('Could not authorize the tracking account. Try connecting again.'));
-    history.replaceState(null, '', '#/settings/account');
+    history.replaceState(history.state, '', '#/settings/account');
   }
   async function draw() {
     try {
